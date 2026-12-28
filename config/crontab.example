@@ -1,0 +1,5 @@
+# /etc/crontabs/root on the R7800 (install-dashboard.sh adds these)
+* * * * * /root/netcheck.sh
+* * * * * /root/tripwire.sh
+* * * * * /root/attackmap.sh
+* * * * * /root/inetctl.sh apply

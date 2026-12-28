@@ -1,0 +1,697 @@
+#!/bin/sh
+# home-status - data endpoint for /home.html on the R7800 (OpenWrt 25.12)
+#
+#   (no query)               live health + internet         (read-only, polled every 5 s)
+#   ?section=devices         devices online per network     (read-only, polled every 20 s)
+#   ?section=apps            reachability of the web apps  (read-only, cached 60 s)
+#   ?section=updates         last update-check result       (read-only)
+#   POST ?section=updates    start an update CHECK. Never installs anything.
+#   ?section=remind          phone reminders                (read-only)
+#   POST ?section=remindsave save reminders (strictly validated) -> /root/remind.sh --apply
+#   POST ?section=remindtest send a test push (rate-limited)
+#   POST ?section=namesave   set the display name of a device (MAC -> name)
+#   ?section=inet            internet control state (pause, schedule, device modes)
+#   POST ?section=inetset    change internet control; needs the control password
+#   ?section=hmdata / hmlive heatmap points / live Wi-Fi signal of the device asking
+#   POST ?section=hmpoint    measure the asking device's signal and store it at {x,y} on the plan
+#   POST ?section=hmundo|hmclear|hmticket, POST image/jpeg ?section=hmplanset&ticket=  (plan upload)
+#   ?section=hmplan          the floor plan image
+#
+# Data comes from read-only API keys in /etc/dashboard/secrets (OPNsense user "dashboard",
+# Proxmox token dashboard@pve!status with role PVEAuditor). The keys never reach the browser.
+. /usr/share/libubox/jshn.sh
+
+SECRETS=/etc/dashboard/secrets
+NAMES=/etc/dashboard/names
+RLIST=/root/reminders.txt
+OPN=https://10.0.20.1
+PVE=https://10.0.20.2:8006
+NODE=pve
+T=/tmp/home-cache
+UPD=$T/updates.json
+LOCK=$T/updates.lock
+mkdir -p "$T"
+[ -r "$SECRETS" ] && . "$SECRETS"
+
+age() { [ -f "$1" ] && echo $(( $(date +%s) - $(date -r "$1" +%s) )) || echo 999999; }
+opn_get() { curl -sk -m 6 -u "$OPN_KEY:$OPN_SECRET" "$OPN$1"; }
+pve_get() { curl -sk -m 6 -H "Authorization: PVEAPIToken=$PVE_TOKEN" "$PVE$1"; }
+# cached NAME MAXAGE command... : refresh the cache file when older than MAXAGE, print it
+cached() {
+  f=$T/$1; a=$2; shift 2
+  if [ "$(age "$f")" -ge "$a" ]; then
+    if "$@" > "$f.$$" 2>/dev/null && [ -s "$f.$$" ]; then mv "$f.$$" "$f"; else rm -f "$f.$$"; fi
+  fi
+  cat "$f" 2>/dev/null
+}
+jf() { jsonfilter -s "$1" -e "$2" 2>/dev/null; }
+fresh() { [ "$(age "$T/$1")" -lt "$2" ] && echo 1 || echo 0; }
+
+# Writes are only accepted as same-site JSON POSTs (blocks other websites from posting here).
+writable() {
+  [ "$REQUEST_METHOD" = POST ] || return 1
+  case "$CONTENT_TYPE" in application/json*) ;; *) return 1 ;; esac
+  if [ -n "$HTTP_ORIGIN" ] && [ -n "$HTTP_HOST" ]; then
+    case "$HTTP_ORIGIN" in "https://$HTTP_HOST"|"http://$HTTP_HOST") ;; *) return 1 ;; esac
+  fi
+  [ "${CONTENT_LENGTH:-0}" -gt 0 ] 2>/dev/null && [ "$CONTENT_LENGTH" -le 4096 ] || return 1
+  BODY=$(head -c "$CONTENT_LENGTH")
+}
+clean() { tr -d '\000-\037\177' | cut -c1-200; }
+fail() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit 0; }
+
+# ---------------------------------------------------------------- helpers: parsing
+# FreeBSD "Mem:" / "Swap:" line from top -> "used_MB total_MB"
+top_mem() {
+  awk '{ for (i = 2; i < NF; i += 2) { v = $i; u = substr(v, length(v)); n = v + 0
+           if (u == "K") n /= 1024; else if (u == "G") n *= 1024; else if (u == "T") n *= 1048576
+           k = $(i + 1); gsub(/,/, "", k); m[k] = n }
+         if ($1 == "Mem:") { used = m["Active"] + m["Wired"] + m["Laundry"]; tot = used + m["Inact"] + m["Free"] }
+         else { tot = m["Total"]; used = tot - m["Free"] }
+         printf "%d %d\n", used, tot }'
+}
+
+# Wi-Fi stations on this AP: "mac band signal ssid"
+stations() {
+  for ifc in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
+    info=$(iw dev "$ifc" info 2>/dev/null)
+    ch=$(echo "$info" | awk '/channel/{print $2; exit}')
+    ssid=$(echo "$info" | sed -n 's/^[[:space:]]*ssid //p' | head -n 1)
+    [ -n "$ch" ] || continue
+    if [ "$ch" -gt 14 ]; then band=5; else band=2.4; fi
+    iw dev "$ifc" station dump 2>/dev/null | awk -v b="$band" -v s="$ssid" '
+      /^Station/ { if (mac) print mac, b, sig, s; mac = tolower($2); sig = "" }
+      /signal:/  { sig = $2 }
+      END        { if (mac) print mac, b, sig, s }'
+  done
+}
+
+# OPNsense ARP table -> TSV: mac ip intf hostname manufacturer permanent
+arp_tsv() {
+  A=$(cached opn-arp.json 20 opn_get /api/diagnostics/interface/get_arp)
+  case "$A" in
+    \{*) R=$(jf "$A" '@.rows'); [ -n "$R" ] && A=$R ;;
+  esac
+  ( json_load "{\"a\":$A}" 2>/dev/null || exit 0
+    json_select a 2>/dev/null || exit 0
+    json_get_keys ks
+    for k in $ks; do
+      json_select "$k" 2>/dev/null || continue
+      ip=""; mac=""; ifd=""; hn=""; man=""; perm=""; exp=""
+      json_get_var ip ip; json_get_var mac mac; json_get_var ifd intf_description
+      json_get_var hn hostname; json_get_var man manufacturer; json_get_var perm permanent
+      json_get_var exp expired
+      json_select ..
+      case "$exp" in 1|true) continue ;; esac
+      [ -n "$mac" ] && [ -n "$ip" ] && printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$(echo "$mac" | tr 'A-F' 'a-f')" "$ip" "$ifd" "$hn" "$man" "$perm"
+    done )
+}
+
+# Guests (qemu or lxc) -> "vmid|name|status|cpu|mem|maxmem|uptime"
+guests() {
+  G=$(cached "pve-$1.json" 10 pve_get "/api2/json/nodes/$NODE/$1")
+  i=0
+  while [ $i -lt 30 ]; do
+    id=$(jf "$G" "@.data[$i].vmid"); [ -n "$id" ] || break
+    printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$1" "$id" "$(jf "$G" "@.data[$i].name")" "$(jf "$G" "@.data[$i].status")" \
+      "$(jf "$G" "@.data[$i].cpu")" "$(jf "$G" "@.data[$i].mem")" "$(jf "$G" "@.data[$i].maxmem")" "$(jf "$G" "@.data[$i].uptime")"
+    i=$((i + 1))
+  done
+}
+
+# Ad blocking: look up a known ad domain through OPNsense (cached 5 min)
+answers() { awk '/^Address/ {print $NF}' | grep -v ':53$' | grep -vE '^(0\.0\.0\.0|::)$'; }
+adcheck() {
+  ctl=$(nslookup openwrt.org 10.0.20.1 2>&1 | answers | head -n 1)
+  if [ -z "$ctl" ]; then echo dns_down; return; fi
+  ad=$(nslookup doubleclick.net 10.0.20.1 2>&1)
+  if echo "$ad" | grep -q NXDOMAIN; then echo on; return; fi
+  if [ -n "$(echo "$ad" | answers | head -n 1)" ]; then echo off; else echo on; fi
+}
+
+# ---------------------------------------------------------------- update check (background)
+check_updates() {
+  echo $$ > "$LOCK"
+  if apk update >/dev/null 2>&1; then idx=1; else idx=0; fi
+  cur=$(. /etc/openwrt_release; echo "$DISTRIB_RELEASE")
+  latest=$(curl -s -m 20 https://downloads.openwrt.org/.versions.json 2>/dev/null | jsonfilter -e '@.stable_version' 2>/dev/null)
+  RAW=$T/upd.raw; LIST=$T/upd.list
+  apk list --upgradable > "$RAW" 2>/dev/null
+  sed -n 's/^\([^ ]*\) .*upgradable from: \([^]]*\)\].*/\1 \2/p' "$RAW" > "$LIST"
+  P=$(pve_get "/api2/json/nodes/$NODE/apt/update")
+  pver=$(jf "$(cached pve-status.json 10 pve_get "/api2/json/nodes/$NODE/status")" '@.data.pveversion')
+
+  json_init
+  json_add_int checked "$(date +%s)"
+  json_add_object r7800
+    json_add_boolean index_ok "$idx"
+    json_add_string fw_current "$cur"
+    json_add_string fw_latest "$latest"
+    json_add_array packages
+    while read -r new old; do
+      name=$(echo "$new" | sed -E 's/-[0-9][^-]*(-r[0-9]+)?$//')
+      case "$name" in
+        kmod-*|kernel|base-files) kind=firmware ;;
+        busybox|libc|musl|procd|procd-*|ubus|ubusd|ubox|libubox*|uci|libuci*|netifd|fstools|mtd|firewall4|nftables*|\
+        dnsmasq*|odhcpd*|odhcp6c|dropbear|wpad*|hostapd*|apk-tools|apk-*|libustream*|ca-bundle|ca-certificates|uclient-fetch|jsonfilter|rpcd*|uhttpd*) kind=core ;;
+        *) kind=app ;;
+      esac
+      json_add_object
+      json_add_string name "$name"
+      json_add_string from "${old#"$name"-}"
+      json_add_string to "${new#"$name"-}"
+      json_add_string kind "$kind"
+      json_close_object
+    done < "$LIST"
+    json_close_array
+  json_close_object
+  json_add_object pve
+    json_add_boolean ok "$(echo "$P" | grep -q '"data"' && echo 1 || echo 0)"
+    json_add_string version "$pver"
+    json_add_array packages
+    i=0
+    while [ $i -lt 200 ]; do
+      p=$(jf "$P" "@.data[$i].Package"); [ -n "$p" ] || break
+      json_add_object
+      json_add_string name "$p"
+      json_add_string from "$(jf "$P" "@.data[$i].OldVersion")"
+      json_add_string to "$(jf "$P" "@.data[$i].Version")"
+      json_close_object
+      i=$((i + 1))
+    done
+    json_close_array
+  json_close_object
+  json_dump > "$UPD.tmp" && mv "$UPD.tmp" "$UPD"
+  rm -f "$LOCK" "$RAW" "$LIST"
+}
+[ "$1" = "__check" ] && { check_updates; exit 0; }
+
+# ---------------------------------------------------------------- internet control
+PWF=/etc/dashboard/inet.pw
+FAILS=/tmp/inet.fails
+pw_ok() {
+  [ -s "$PWF" ] || return 1
+  read -r salt hash < "$PWF"
+  [ "$(printf '%s%s' "$salt" "$1" | sha256sum | cut -d' ' -f1)" = "$hash" ]
+}
+locked_for() {
+  fc=0; ft=0; [ -f "$FAILS" ] && read -r fc ft < "$FAILS"
+  left=$(( 900 - ($(date +%s) - ${ft:-0}) ))
+  if [ "${fc:-0}" -ge 5 ] && [ "$left" -gt 0 ]; then echo "$left"; else echo 0; fi
+}
+# require_pw: when a control password exists, the JSON body must carry it ("pw").
+require_pw() {
+  [ "$(locked_for)" -gt 0 ] && fail "locked"
+  [ -s "$PWF" ] || return 0
+  if ! pw_ok "$(jf "$BODY" '@.pw')"; then
+    fc=0; ft=0; [ -f "$FAILS" ] && read -r fc ft < "$FAILS"
+    [ $(( $(date +%s) - ${ft:-0} )) -ge 900 ] && fc=0
+    echo "$(( ${fc:-0} + 1 )) $(date +%s)" > "$FAILS"
+    logger -t inetctl "wrong control password from the status page"
+    fail "wrong password"
+  fi
+  rm -f "$FAILS"
+}
+inet_json() {
+  set -- $(/root/inetctl.sh status)
+  json_init
+  json_add_boolean ok 1
+  json_add_boolean has_pw "$([ -s "$PWF" ] && echo 1 || echo 0)"
+  json_add_int locked_for "$(locked_for)"
+  json_add_boolean paused "${1:-0}"
+  json_add_string reason "${2:-none}"
+  json_add_int until "${3:-0}"
+  json_add_int next "${4:-0}"
+  json_add_string result "$(cat /tmp/inetctl.result 2>/dev/null)"
+  w=$(tr -cd '0-9' < /etc/dashboard/warn 2>/dev/null | head -c 3)
+  json_add_int warn "${w:-0}"
+  json_add_array schedule
+  [ -f /etc/dashboard/schedule ] && while read -r on days from to; do
+    [ -n "$to" ] || continue
+    json_add_object
+    json_add_boolean on "$([ "$on" = 1 ] && echo 1 || echo 0)"
+    json_add_string days "$days"
+    json_add_string from "$from"
+    json_add_string to "$to"
+    json_close_object
+  done < /etc/dashboard/schedule
+  json_close_array
+  json_add_array modes
+  [ -f /etc/dashboard/modes ] && while read -r mac mode; do
+    [ -n "$mode" ] || continue
+    json_add_object
+    json_add_string mac "$mac"
+    json_add_string mode "$mode"
+    json_add_string name "$(grep "^$mac " "$NAMES" 2>/dev/null | head -n 1 | cut -d' ' -f2-)"
+    json_close_object
+  done < /etc/dashboard/modes
+  json_close_array
+  json_dump
+}
+
+# ---------------------------------------------------------------- reminders
+remind_json() {
+  json_init
+  json_add_boolean ok 1
+  json_add_string today "$(date +%Y-%m-%d)"
+  json_add_boolean installed "$([ -x /root/remind.sh ] && echo 1 || echo 0)"
+  json_add_string topic "$(cat /root/remind-topic 2>/dev/null)"
+  json_add_string last "$(logread 2>/dev/null | grep 'remind:' | tail -n 1 | sed -E 's/^[A-Za-z]{3} ([A-Za-z]{3}) +([0-9]+) ([0-9]{2}:[0-9]{2}):[0-9]{2} [0-9]{4} .*remind(\[[0-9]+\])?: /\2 \1 \3 - /' | cut -c1-160)"
+  json_add_array reminders
+  [ -f "$RLIST" ] && while read -r on h m rest; do
+    case "$h$m" in ''|*[!0-9]*) continue ;; esac
+    first=${rest%% *}; every=1; start=""; msg=$rest
+    case "$first" in
+      *@[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])
+        every=${first%@*}; start=${first#*@}; msg=${rest#"$first"}; msg=${msg# }
+        case "$every" in ''|*[!0-9]*) every=1 ;; esac ;;
+    esac
+    json_add_object
+    json_add_boolean on "$([ "$on" = 1 ] && echo 1 || echo 0)"
+    json_add_int h "$h"
+    json_add_int m "$m"
+    json_add_int every "$every"
+    json_add_string start "$start"
+    json_add_string msg "$msg"
+    json_close_object
+  done < "$RLIST"
+  json_close_array
+  json_dump
+}
+
+# ---------------------------------------------------------------- Wi-Fi heatmap
+HM=/etc/dashboard/heatmap
+client_mac() { awk -v ip="$REMOTE_ADDR" '$1 == ip {print tolower($4)}' /proc/net/arp | head -n 1; }
+# measure MAC -> "signal band rate ssid" (3 readings averaged), fails if MAC is not on this AP's Wi-Fi
+measure() {
+  for ifc in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
+    iw dev "$ifc" station get "$1" >/dev/null 2>&1 || continue
+    info=$(iw dev "$ifc" info 2>/dev/null)
+    ch=$(echo "$info" | awk '/channel/{print $2; exit}')
+    ssid=$(echo "$info" | sed -n 's/^[[:space:]]*ssid //p' | head -n 1)
+    if [ "${ch:-0}" -gt 14 ]; then band=5; else band=2.4; fi
+    sum=0; n=0; rate=""
+    for k in 1 2 3; do
+      out=$(iw dev "$ifc" station get "$1" 2>/dev/null)
+      sg=$(echo "$out" | awk '/signal avg:/{print $3; exit}')
+      [ -n "$sg" ] || sg=$(echo "$out" | awk '/signal:/{print $2; exit}')
+      [ -n "$sg" ] && { sum=$((sum + sg)); n=$((n + 1)); }
+      rate=$(echo "$out" | awk '/tx bitrate:/{print $3; exit}')
+      [ $k -lt 3 ] && sleep 1
+    done
+    [ $n -gt 0 ] || return 1
+    echo "$((sum / n)) $band ${rate:-0} $ssid"
+    return 0
+  done
+  return 1
+}
+
+SEC=$(echo "$QUERY_STRING" | sed -n 's/.*section=\([a-z]*\).*/\1/p')
+if [ "$SEC" = hmplan ]; then
+  echo "Content-Type: image/jpeg"; echo "Cache-Control: max-age=31536000"; echo ""
+  cat "$HM/plan.jpg" 2>/dev/null; exit 0
+fi
+
+echo "Content-Type: application/json"
+echo "Cache-Control: no-store"
+echo ""
+
+case "$SEC" in
+attack)
+  cat /tmp/attack/summary.json 2>/dev/null || echo '{"ok":false,"total":0}'
+  exit 0 ;;
+hmdata)
+  json_init
+  json_add_boolean has_plan "$([ -s "$HM/plan.jpg" ] && echo 1 || echo 0)"
+  json_add_int plan_v "$([ -s "$HM/plan.jpg" ] && date -r "$HM/plan.jpg" +%s || echo 0)"
+  json_add_array points
+  [ -f "$HM/points" ] && while read -r x y sg band ts; do
+    json_add_object; json_add_string x "$x"; json_add_string y "$y"; json_add_int s "$sg"; json_add_string b "$band"; json_close_object
+  done < "$HM/points"
+  json_close_array
+  json_dump; exit 0 ;;
+hmlive)
+  mac=$(client_mac)
+  if [ -n "$mac" ] && m=$(measure "$mac"); then
+    set -- $m; ssid=$(echo "$m" | cut -d' ' -f4-)
+    printf '{"ok":true,"signal":%s,"band":"%s","rate":"%s","ssid":"%s"}\n' "$1" "$2" "$3" "$(echo "$ssid" | tr -d '"\\')"
+  else fail "not on wifi"; fi
+  exit 0 ;;
+hmpoint)
+  writable || fail "not allowed"
+  x=$(jf "$BODY" '@.x'); y=$(jf "$BODY" '@.y')
+  echo "$x $y" | awk '{ exit !($1 >= 0 && $1 <= 1 && $2 >= 0 && $2 <= 1 && $1 ~ /^[0-9.]+$/ && $2 ~ /^[0-9.]+$/) }' || fail "bad position"
+  mac=$(client_mac); [ -n "$mac" ] || fail "not on wifi"
+  m=$(measure "$mac") || fail "not on wifi"
+  set -- $m
+  mkdir -p "$HM"; touch "$HM/points"
+  echo "$(echo "$x $y" | awk '{printf "%.4f %.4f", $1, $2}') $1 $2 $(date +%s)" >> "$HM/points"
+  tail -n 400 "$HM/points" > "$HM/points.tmp" && mv "$HM/points.tmp" "$HM/points"
+  printf '{"ok":true,"signal":%s,"band":"%s","rate":"%s"}\n' "$1" "$2" "$3"
+  exit 0 ;;
+hmundo)
+  writable || fail "not allowed"
+  [ -s "$HM/points" ] && sed -i '$d' "$HM/points"
+  echo '{"ok":true}'; exit 0 ;;
+hmclear)
+  writable || fail "not allowed"
+  require_pw
+  rm -f "$HM/points"
+  [ "$(jf "$BODY" '@.plan')" = true ] && rm -f "$HM/plan.jpg"
+  echo '{"ok":true}'; exit 0 ;;
+hmticket)
+  writable || fail "not allowed"
+  require_pw
+  t=$(tr -dc 'a-f0-9' < /dev/urandom | head -c 32); echo "$t" > /tmp/hm.ticket
+  printf '{"ok":true,"ticket":"%s"}\n' "$t"; exit 0 ;;
+hmplanset)
+  [ "$REQUEST_METHOD" = POST ] || fail "not allowed"
+  # the label varies by browser; the real check is the JPEG signature below (plus the one-time ticket)
+  case "$CONTENT_TYPE" in multipart/*|application/x-www-form-urlencoded*) fail "unexpected upload type: $CONTENT_TYPE" ;; esac
+  if [ -n "$HTTP_ORIGIN" ] && [ -n "$HTTP_HOST" ]; then
+    case "$HTTP_ORIGIN" in "https://$HTTP_HOST"|"http://$HTTP_HOST") ;; *) fail "not allowed" ;; esac
+  fi
+  tk=$(echo "$QUERY_STRING" | sed -n 's/.*ticket=\([a-f0-9]*\).*/\1/p')
+  [ -n "$tk" ] && [ "$tk" = "$(cat /tmp/hm.ticket 2>/dev/null)" ] && [ "$(age /tmp/hm.ticket)" -lt 120 ] || fail "unlock again"
+  rm -f /tmp/hm.ticket
+  [ "${CONTENT_LENGTH:-0}" -gt 0 ] 2>/dev/null && [ "$CONTENT_LENGTH" -le 2097152 ] || fail "image too large"
+  mkdir -p "$HM"
+  head -c "$CONTENT_LENGTH" > "$HM/plan.new"
+  sig=$(hexdump -n 3 -e '3/1 "%02x"' "$HM/plan.new" 2>/dev/null)
+  [ "$sig" = "ffd8ff" ] || { rm -f "$HM/plan.new"; fail "not a jpeg (type: ${CONTENT_TYPE:-none}, size: $(wc -c < "$HM/plan.new" 2>/dev/null | tr -d ' '), starts with: ${sig:-nothing})"; }
+  mv "$HM/plan.new" "$HM/plan.jpg"
+  echo '{"ok":true}'; exit 0 ;;
+esac
+
+case "$QUERY_STRING" in
+*section=remindsave*)
+  writable || fail "not allowed"
+  require_pw
+  NEW="$RLIST.new"; : > "$NEW"; i=0
+  while [ $i -lt 8 ]; do
+    h=$(jf "$BODY" "@.r[$i].h")
+    [ -n "$h" ] || break
+    m=$(jf "$BODY" "@.r[$i].m")
+    on=$(jf "$BODY" "@.r[$i].on")
+    every=$(jf "$BODY" "@.r[$i].every")
+    start=$(jf "$BODY" "@.r[$i].start")
+    msg=$(jf "$BODY" "@.r[$i].msg" | clean)
+    case "$h" in [0-9]|1[0-9]|2[0-3]) ;; *) rm -f "$NEW"; fail "bad hour" ;; esac
+    case "$m" in [0-9]|[1-5][0-9]) ;; *) rm -f "$NEW"; fail "bad minute" ;; esac
+    case "$every" in [1-9]|[1-2][0-9]|30) ;; *) every=1 ;; esac
+    case "$start" in
+      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) date -d "$start 12:00" >/dev/null 2>&1 || { rm -f "$NEW"; fail "bad date"; } ;;
+      *) start=$(date +%Y-%m-%d) ;;
+    esac
+    [ "$on" = true ] && on=1 || on=0
+    [ -n "$msg" ] || msg="Reminder"
+    printf '%s %s %s %s@%s %s\n' "$on" "$h" "$m" "$every" "$start" "$msg" >> "$NEW"
+    i=$((i + 1))
+  done
+  mv "$NEW" "$RLIST"
+  /root/remind.sh --apply
+  logger -t remind "reminders changed from status page ($i)"
+  remind_json
+  exit 0 ;;
+*section=remindtest*)
+  writable || fail "not allowed"
+  [ "$(age "$T/remindtest")" -lt 20 ] && fail "wait"
+  touch "$T/remindtest"
+  msg=$(jf "$BODY" '@.msg' | clean)
+  /root/remind.sh "Test: ${msg:-Reminder}" </dev/null >/dev/null 2>&1 &
+  echo '{"ok":true}'
+  exit 0 ;;
+*section=remind*)
+  remind_json
+  exit 0 ;;
+*section=namesave*)
+  writable || fail "not allowed"
+  require_pw
+  mac=$(jf "$BODY" '@.mac' | tr 'A-F' 'a-f')
+  echo "$mac" | grep -qE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || fail "bad mac"
+  name=$(jf "$BODY" '@.name' | clean | cut -c1-40)
+  touch "$NAMES"
+  grep -v "^$mac " "$NAMES" > "$NAMES.new"
+  [ -n "$name" ] && echo "$mac $name" >> "$NAMES.new"
+  tail -n 200 "$NAMES.new" > "$NAMES" && rm -f "$NAMES.new"
+  echo '{"ok":true}'
+  exit 0 ;;
+*section=inetset*)
+  writable || fail "not allowed"
+  [ "$(locked_for)" -gt 0 ] && fail "locked"
+  action=$(jf "$BODY" '@.action')
+  pw=$(jf "$BODY" '@.pw')
+  if [ -s "$PWF" ]; then
+    if ! pw_ok "$pw"; then
+      fc=0; ft=0; [ -f "$FAILS" ] && read -r fc ft < "$FAILS"
+      [ $(( $(date +%s) - ${ft:-0} )) -ge 900 ] && fc=0
+      echo "$(( ${fc:-0} + 1 )) $(date +%s)" > "$FAILS"
+      logger -t inetctl "wrong control password from the status page"
+      fail "wrong password"
+    fi
+    rm -f "$FAILS"
+  else
+    [ "$action" = setpw ] || fail "no password"
+  fi
+  case "$action" in
+    check) ;;
+    setpw)
+      new=$(jf "$BODY" '@.newpw')
+      [ ${#new} -ge 4 ] && [ ${#new} -le 64 ] || fail "password must be 4-64 characters"
+      salt=$(tr -dc 'a-f0-9' < /dev/urandom | head -c 32)
+      umask 077
+      echo "$salt $(printf '%s%s' "$salt" "$new" | sha256sum | cut -d' ' -f1)" > "$PWF"
+      logger -t inetctl "control password set" ;;
+    on|off) /root/inetctl.sh "$action" >/dev/null 2>&1 ;;
+    mode)
+      mac=$(jf "$BODY" '@.mac'); mode=$(jf "$BODY" '@.mode')
+      case "$mode" in always|normal|off) ;; *) fail "bad mode" ;; esac
+      /root/inetctl.sh mode "$mac" "$mode" >/dev/null 2>&1 || fail "bad device" ;;
+    schedule)
+      NEW=/etc/dashboard/schedule.new; : > "$NEW"; i=0
+      while [ $i -lt 8 ]; do
+        from=$(jf "$BODY" "@.s[$i].from"); [ -n "$from" ] || break
+        to=$(jf "$BODY" "@.s[$i].to"); on=$(jf "$BODY" "@.s[$i].on"); days=$(jf "$BODY" "@.s[$i].days")
+        for t in "$from" "$to"; do
+          case "$t" in [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;; *) rm -f "$NEW"; fail "bad time" ;; esac
+        done
+        [ "$from" != "$to" ] || { rm -f "$NEW"; fail "start and end are the same"; }
+        days=$(echo "$days" | tr -cd '1-7' | awk '{ o = ""; for (i = 1; i <= 7; i++) if (index($0, i)) o = o i; print o }')
+        [ -n "$days" ] || { rm -f "$NEW"; fail "pick at least one day"; }
+        [ "$on" = true ] && on=1 || on=0
+        echo "$on $days $from $to" >> "$NEW"
+        i=$((i + 1))
+      done
+      mv "$NEW" /etc/dashboard/schedule
+      w=$(jf "$BODY" '@.warn'); case "$w" in 0|5|10|15|30|60) echo "$w" > /etc/dashboard/warn ;; esac
+      logger -t inetctl "schedule changed from status page ($i)"
+      /root/inetctl.sh apply >/dev/null 2>&1 ;;
+    *) fail "unknown action" ;;
+  esac
+  inet_json
+  exit 0 ;;
+*section=inet*)
+  inet_json
+  exit 0 ;;
+*section=updates*)
+  running=false
+  [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null && running=true
+  if [ "$REQUEST_METHOD" = "POST" ] && [ "$running" = false ] && [ "$(age "$UPD")" -gt 120 ]; then
+    "$0" __check </dev/null >/dev/null 2>&1 &
+    running=true
+  fi
+  printf '{"running":%s,"result":%s}\n' "$running" "$(cat "$UPD" 2>/dev/null || echo null)"
+  exit 0 ;;
+*section=apps*)
+  if [ "$(age "$T/apps.json")" -lt 60 ]; then cat "$T/apps.json"; exit 0; fi
+  for a in "proxmox https://10.0.20.2:8006/" "opnsense https://10.0.20.1/" "luci https://10.0.20.3/cgi-bin/luci" \
+           "dockge http://10.0.30.10:5001/" "kuma http://10.0.30.10:3001/"; do
+    ( c=$(curl -sk -o /dev/null -m 4 -w '%{http_code}' "${a#* }"); echo "$c" > "$T/app.${a%% *}" ) &
+  done
+  wait
+  S=$(cached opn-svc.json 30 opn_get '/api/core/service/search?rowCount=100')
+  json_init
+  for k in proxmox opnsense luci dockge kuma; do
+    c=$(cat "$T/app.$k" 2>/dev/null)
+    json_add_string "$k" "$([ -n "$c" ] && [ "$c" != 000 ] && echo on || echo off)"
+  done
+  ts=$(jf "$S" '@.rows[@.id="tailscale"].running')
+  json_add_string tailscale "$([ "$ts" = 1 ] && echo on || { [ -n "$ts" ] && echo off || echo none; })"
+  json_dump > "$T/apps.json.tmp" && mv "$T/apps.json.tmp" "$T/apps.json"
+  cat "$T/apps.json"
+  exit 0 ;;
+*section=devices*)
+  STA=$T/sta.$$; ARP=$T/arp.$$
+  stations > "$STA"
+  arp_tsv > "$ARP"
+  touch "$NAMES"
+  json_init
+  json_add_boolean arp_ok "$([ -s "$ARP" ] && echo 1 || echo 0)"
+  json_add_array devices
+  seen=" "
+  while IFS="$(printf '\t')" read -r mac ip ifd hn man perm; do
+    case "$perm" in 1|true) continue ;; esac
+    case "$ip" in 10.0.*) ;; *) continue ;; esac
+    case "$seen" in *" $mac "*) continue ;; esac
+    seen="$seen$mac "
+    w=$(grep "^$mac " "$STA" | head -n 1)
+    nm=$(grep "^$mac " "$NAMES" | head -n 1 | cut -d' ' -f2-)
+    json_add_object
+    json_add_string mac "$mac"
+    json_add_string ip "$ip"
+    json_add_string name "$nm"
+    json_add_string host "$hn"
+    json_add_string vendor "$man"
+    json_add_string band "$(echo "$w" | awk '{print $2}')"
+    json_add_string signal "$(echo "$w" | awk '{print $3}')"
+    json_add_string ssid "$(echo "$w" | cut -d' ' -f4-)"
+    json_close_object
+  done < "$ARP"
+  # Wi-Fi clients that have no address yet
+  while read -r mac band sig ssid; do
+    case "$seen" in *" $mac "*) continue ;; esac
+    nm=$(grep "^$mac " "$NAMES" | head -n 1 | cut -d' ' -f2-)
+    json_add_object
+    json_add_string mac "$mac"
+    json_add_string ip ""
+    json_add_string name "$nm"
+    json_add_string band "$band"
+    json_add_string signal "$sig"
+    json_add_string ssid "$ssid"
+    json_close_object
+  done < "$STA"
+  json_close_array
+  json_dump
+  rm -f "$STA" "$ARP"
+  exit 0 ;;
+esac
+
+# ---------------------------------------------------------------- live health + internet
+mem() { awk -v k="$1:" '$1==k{print $2}' /proc/meminfo; }
+read l1 l5 l15 _ < /proc/loadavg
+read up _ < /proc/uptime
+temp=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n 1)
+nsta=$(stations | awk '{n[$2]++} END {printf "%d %d", n["5"], n["2.4"]}')
+
+ACT=$(cached opn-act.json 5 opn_get /api/diagnostics/activity/getActivity)
+h0=$(jf "$ACT" '@.headers[0]'); h2=$(jf "$ACT" '@.headers[2]')
+h3=$(jf "$ACT" '@.headers[3]'); h4=$(jf "$ACT" '@.headers[4]')
+o_up=$(echo "$h0" | sed -n 's/.* up \([0-9]*\)+\([0-9]*\):\([0-9]*\):\([0-9]*\).*/\1 \2 \3 \4/p' | awk '{print $1*86400 + $2*3600 + $3*60 + $4}')
+o_load=$(echo "$h0" | sed -n 's/.*load averages: *\([0-9.]*\), *\([0-9.]*\), *\([0-9.]*\).*/\1 \2 \3/p')
+o_idle=$(echo "$h2" | sed -n 's/.*[ ,]\([0-9.]*\)% idle.*/\1/p')
+o_mem=$(echo "$h3" | top_mem); o_swap=$(echo "$h4" | top_mem)
+
+GW=$(cached opn-gw.json 10 opn_get /api/routes/gateway/status)
+gw_status=""; gw_delay=""; gw_loss=""
+i=0
+while [ $i -lt 8 ]; do
+  addr=$(jf "$GW" "@.items[$i].address"); [ -n "$addr" ] || break
+  case "$addr" in *.*.*.*)
+    gw_status=$(jf "$GW" "@.items[$i].status_translated")
+    gw_delay=$(jf "$GW" "@.items[$i].delay"); gw_loss=$(jf "$GW" "@.items[$i].loss"); break ;;
+  esac
+  i=$((i + 1))
+done
+
+TR=$(cached opn-traffic.json 2 opn_get /api/diagnostics/traffic/interface)
+rx=$(jf "$TR" '@.interfaces.wan["bytes received"]'); tx=$(jf "$TR" '@.interfaces.wan["bytes transmitted"]')
+now=$(date +%s); rates=$(cat "$T/tr.rate" 2>/dev/null)
+if [ -n "$rx" ] && [ -n "$tx" ]; then
+  pt=""; [ -f "$T/tr.prev" ] && read -r pt prx ptx < "$T/tr.prev"
+  if [ -z "$pt" ]; then echo "$now $rx $tx" > "$T/tr.prev"
+  elif [ "$now" -ge $((pt + 2)) ]; then
+    rates=$(awk -v a="$rx" -v b="$prx" -v c="$tx" -v d="$ptx" -v t=$((now - pt)) \
+      'BEGIN { r = (a - b) * 8 / t; s = (c - d) * 8 / t; if (r < 0) r = 0; if (s < 0) s = 0; printf "%d %d", r, s }')
+    echo "$rates" > "$T/tr.rate"; echo "$now $rx $tx" > "$T/tr.prev"
+  fi
+fi
+
+IFS_J=$(cached opn-if.json 60 opn_get /api/interfaces/overview/interfacesInfo)
+row=$(jf "$IFS_J" '@.rows[@.identifier="wan"]'); [ -n "$row" ] || row=$(jf "$IFS_J" '@.rows[@.device="vtnet1"]')
+wan_ip=$(echo "$row" | grep -o '"ipaddr": *"[0-9][0-9.]*"' | grep -v '"10\.' | head -n 1 | sed 's/.*"\([0-9.]*\)"$/\1/')
+
+SVC=$(cached opn-svc.json 30 opn_get '/api/core/service/search?rowCount=100')
+unb=$(jf "$SVC" '@.rows[@.id="unbound"].running'); dhcp=$(jf "$SVC" '@.rows[@.id="dnsmasq"].running')
+
+if [ "$(age "$T/adblock")" -ge 300 ]; then adcheck > "$T/adblock.tmp" && mv "$T/adblock.tmp" "$T/adblock"; fi
+
+PS=$(cached pve-status.json 10 pve_get "/api2/json/nodes/$NODE/status")
+
+json_init
+json_add_int now "$now"
+json_add_object r7800
+  json_add_string host "$(cat /proc/sys/kernel/hostname)"
+  json_add_string fw "$(. /etc/openwrt_release; echo "$DISTRIB_RELEASE")"
+  json_add_int uptime "${up%.*}"
+  json_add_string load "$l1 $l5 $l15"
+  json_add_int cores "$(grep -c ^processor /proc/cpuinfo)"
+  json_add_int mem_total "$(mem MemTotal)"
+  json_add_int mem_avail "$(mem MemAvailable)"
+  json_add_int temp_mc "${temp:-0}"
+  json_add_int wifi5 "${nsta% *}"
+  json_add_int wifi24 "${nsta#* }"
+json_close_object
+json_add_object opn
+  json_add_boolean ok "$(fresh opn-act.json 30)"
+  json_add_int uptime "${o_up:-0}"
+  json_add_string load "$o_load"
+  json_add_string idle "$o_idle"
+  json_add_string mem "$o_mem"
+  json_add_string swap "$o_swap"
+  json_add_string unbound "$unb"
+  json_add_string dhcp "$dhcp"
+json_close_object
+json_add_object net
+  json_add_string internet "$(cat /tmp/netcheck.state 2>/dev/null || echo unknown)"
+  json_add_string gw_status "$gw_status"
+  json_add_string delay "$gw_delay"
+  json_add_string loss "$gw_loss"
+  json_add_string wan_ip "$wan_ip"
+  json_add_string rate "$rates"
+  json_add_string adblock "$(cat "$T/adblock" 2>/dev/null)"
+  if [ "$(age "$T/tripwire")" -ge 60 ]; then
+    nft list chain inet fw4 tripwire_input >/dev/null 2>&1 && echo armed > "$T/tripwire" || echo off > "$T/tripwire"
+  fi
+  json_add_string tripwire "$(cat "$T/tripwire")"
+  json_add_array trips
+  tail -n 3 /root/tripwire.txt > "$T/trip.$$" 2>/dev/null
+  while read -r line; do json_add_string "" "$line"; done < "$T/trip.$$"
+  rm -f "$T/trip.$$"
+  json_close_array
+  json_add_array outages
+  tail -n 5 /root/outages.txt > "$T/out.$$" 2>/dev/null
+  while read -r line; do json_add_string "" "$line"; done < "$T/out.$$"
+  rm -f "$T/out.$$"
+  json_close_array
+json_close_object
+json_add_object pve
+  json_add_boolean ok "$(fresh pve-status.json 60)"
+  json_add_string cpu "$(jf "$PS" '@.data.cpu')"
+  cpus=$(jf "$PS" '@.data.cpuinfo.cpus')
+  json_add_int cpus "${cpus:-0}"
+  json_add_string mem_used "$(jf "$PS" '@.data.memory.used')"
+  json_add_string mem_total "$(jf "$PS" '@.data.memory.total')"
+  json_add_string disk_used "$(jf "$PS" '@.data.rootfs.used')"
+  json_add_string disk_total "$(jf "$PS" '@.data.rootfs.total')"
+  json_add_string uptime "$(jf "$PS" '@.data.uptime')"
+  json_add_string load "$(jf "$PS" '@.data.loadavg[0]') $(jf "$PS" '@.data.loadavg[1]') $(jf "$PS" '@.data.loadavg[2]')"
+  json_add_string version "$(jf "$PS" '@.data.pveversion')"
+  json_add_array guests
+  { guests qemu; guests lxc; } > "$T/guests.$$"
+  while IFS='|' read -r type id name status cpu gmem maxmem gup; do
+    json_add_object
+    json_add_string type "$type"
+    json_add_int id "$id"
+    json_add_string name "$name"
+    json_add_string status "$status"
+    json_add_string cpu "$cpu"
+    json_add_string mem "$gmem"
+    json_add_string maxmem "$maxmem"
+    json_add_string uptime "$gup"
+    json_close_object
+  done < "$T/guests.$$"
+  rm -f "$T/guests.$$"
+  json_close_array
+json_close_object
+json_dump

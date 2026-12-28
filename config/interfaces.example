@@ -1,0 +1,29 @@
+# /etc/network/interfaces on Proxmox. Check the port names with: ip -br link
+auto lo
+iface lo inet loopback
+
+iface nic0 inet manual
+
+# built-in port: tagged cable to the access point
+auto vmbr0
+iface vmbr0 inet manual
+        bridge-ports nic0
+        bridge-stp off
+        bridge-fd 0
+        bridge-vlan-aware yes
+        bridge-vids 2-4094
+
+# Proxmox itself lives on the home network
+auto vmbr0.20
+iface vmbr0.20 inet static
+        address 10.0.20.2/24
+        gateway 10.0.20.1
+
+# USB adapter: internet side, no address on the host
+auto vmbr1
+iface vmbr1 inet manual
+        bridge-ports <USB_ADAPTER_NAME>
+        bridge-stp off
+        bridge-fd 0
+
+source /etc/network/interfaces.d/*

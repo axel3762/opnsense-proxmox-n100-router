@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Home network</title>
+<style>
+  :root {
+    --bg: #000000; --card: #1c1c1e; --text: #f5f5f7; --muted: #8e8e93; --hair: #38383a;
+    --track: #2c2c2e; --blue: #2997ff; --green: #30d158; --orange: #ff9f0a; --red: #ff453a;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+    font-size: 17px; line-height: 1.47; letter-spacing: -0.022em; -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 64px 22px 80px; }
+
+  .hero { text-align: center; margin-bottom: 44px; }
+  .eyebrow { color: var(--muted); font-size: 17px; font-weight: 600; }
+  h1 { font-size: 56px; line-height: 1.07; font-weight: 700; letter-spacing: -0.005em; margin-top: 6px; }
+  .tagline { font-size: 21px; color: var(--muted); margin-top: 10px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; padding: 8px 16px; border-radius: 980px;
+    background: var(--card); font-size: 14px; font-weight: 500; color: var(--muted); }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .pulse.bad { background: var(--red); } .pulse.unknown { background: var(--muted); }
+
+  h2 { font-size: 32px; font-weight: 700; letter-spacing: -0.01em; margin: 60px 0 6px; }
+  .section-sub { color: var(--muted); font-size: 17px; margin-bottom: 22px; }
+  h3 { font-size: 15px; font-weight: 600; color: var(--muted); letter-spacing: -0.01em; }
+  .detail, .meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* Internet */
+  .wide { background: var(--card); border-radius: 22px; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .stat { padding: 24px 26px; min-width: 0; }
+  .stat + .stat { border-left: 1px solid var(--hair); }
+  .big { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big small { font-size: 15px; color: var(--muted); font-weight: 500; }
+  .big.good { color: var(--green); } .big.bad { color: var(--red); } .big.warn { color: var(--orange); }
+  .outages { margin-top: 14px; font-size: 13px; color: var(--muted); text-align: center; }
+
+  /* Health */
+  .boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .box { background: var(--card); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .boxhead { display: flex; align-items: center; gap: 12px; }
+  .boxhead .appicon { width: 40px; height: 40px; border-radius: 10px; }
+  .boxhead .appicon svg { width: 20px; height: 20px; }
+  .boxtitle { font-size: 19px; font-weight: 600; }
+  .rings { display: flex; justify-content: space-around; }
+  .ringwrap { text-align: center; }
+  .ring { position: relative; width: 96px; height: 96px; margin: 0 auto 4px; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 9; }
+  .ring .track { stroke: var(--track); }
+  .ring .fill { stroke: var(--blue); stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.25,.1,.25,1), stroke .4s; }
+  .ring .num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ring .num small { font-size: 12px; color: var(--muted); margin-left: 1px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+  .kv dt { color: var(--muted); } .kv dd { text-align: right; font-variant-numeric: tabular-nums; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .guests { border-top: 1px solid var(--hair); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .guest { display: flex; align-items: center; gap: 8px; }
+  .guest .g { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; display: inline-block; }
+  .dot.on { background: var(--green); } .dot.off { background: var(--red); } .dot.none { background: var(--track); }
+  .stale { opacity: .45; }
+
+  /* Lists */
+  .list { background: var(--card); border-radius: 22px; padding: 6px 0; }
+  .grouphead { padding: 16px 28px 6px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 12px 28px; position: relative; }
+  .row + .row::before { content: ""; position: absolute; top: 0; left: 74px; right: 0; border-top: 1px solid var(--hair); }
+  .who { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .icon { width: 30px; height: 30px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--track); color: var(--muted); }
+  .icon.on { background: var(--blue); color: #fff; } .icon.iot { background: #8e5cf7; color: #fff; } .icon.lab { background: var(--orange); color: #fff; }
+  .icon svg { width: 16px; height: 16px; }
+  .name { font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+  .pen { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; line-height: 0; opacity: .5; }
+  .pen:hover { opacity: 1; color: var(--blue); }
+  .pen svg { width: 14px; height: 14px; }
+  .right { text-align: right; white-space: nowrap; }
+  .conn { font-size: 15px; }
+  .tag { font-size: 12px; color: var(--muted); background: var(--track); border-radius: 980px; padding: 3px 10px; white-space: nowrap; margin-left: 8px; }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; margin-left: 8px; vertical-align: -1px; }
+  .bars i { width: 3px; border-radius: 1px; background: var(--track); }
+  .bars i:nth-child(1) { height: 4px; } .bars i:nth-child(2) { height: 7px; } .bars i:nth-child(3) { height: 10px; } .bars i:nth-child(4) { height: 12px; }
+  .bars i.lit { background: var(--text); }
+
+  /* Apps */
+  .apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .app { background: var(--card); border-radius: 22px; padding: 22px 24px; display: flex; align-items: center; gap: 16px; color: inherit; text-decoration: none;
+         transition: transform .25s cubic-bezier(.25,.1,.25,1), box-shadow .25s; }
+  .app:hover { transform: scale(1.02); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  .appicon { width: 52px; height: 52px; border-radius: 12px; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .appicon svg { width: 26px; height: 26px; }
+  .g-blue { background: linear-gradient(180deg, #3a8dff, #0064e0); } .g-indigo { background: linear-gradient(180deg, #7a73ff, #4b44d6); }
+  .g-teal { background: linear-gradient(180deg, #4fd1e0, #0a9fb5); } .g-green { background: linear-gradient(180deg, #4cd964, #1fa83a); }
+  .g-orange { background: linear-gradient(180deg, #ffb340, #ff8a00); } .g-gray { background: linear-gradient(180deg, #8e8e93, #5f5f64); }
+  .g-black { background: linear-gradient(180deg, #3a3a3c, #111113); } .g-pink { background: linear-gradient(180deg, #ff6482, #e6325a); }
+  .g-red { background: linear-gradient(180deg, #ff6b6b, #e0302f); }
+  .appname { font-size: 17px; font-weight: 600; }
+  .appstate { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+
+  /* Update + reminders */
+  .update { background: var(--card); border-radius: 22px; overflow: hidden; }
+  .update + .update { margin-top: 20px; }
+  .uphead { display: flex; align-items: center; gap: 20px; padding: 24px 28px; }
+  .uphead .appicon { width: 60px; height: 60px; border-radius: 14px; }
+  .uptitle { font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
+  .upsub { color: var(--muted); font-size: 15px; margin-top: 2px; }
+  .uphead .grow { flex: 1; min-width: 0; }
+  .btn { border: 0; border-radius: 980px; padding: 9px 20px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
+         background: var(--blue); color: #fff; white-space: nowrap; text-decoration: none; display: inline-block; }
+  .btn.ghost { background: transparent; color: var(--blue); padding: 9px 4px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn[hidden] { display: none; }
+  .uprow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 28px; border-top: 1px solid var(--hair); }
+  .uprow .pkg { font-weight: 500; } .uprow .ver { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .upfoot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 28px; border-top: 1px solid var(--hair); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--track); border-top-color: var(--blue); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; vertical-align: -3px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%) translateY(20px); opacity: 0; background: rgba(29,29,31,.92); color: #fff;
+           padding: 10px 20px; border-radius: 980px; font-size: 14px; transition: all .3s; pointer-events: none; backdrop-filter: blur(10px); }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .remrow { display: grid; grid-template-columns: auto 145px 150px 1fr auto; gap: 8px 14px; align-items: center; padding: 12px 28px; border-top: 1px solid var(--hair); }
+  .remrow .msub { grid-column: 2 / 5; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; color: var(--muted); }
+  .remrow .msub[hidden] { display: none; }
+  .remrow .msub .field { width: auto; font-size: 14px; padding: 5px 10px; }
+  .remrow .mnext { color: var(--text); font-weight: 500; }
+  .remrow.dis .mtime, .remrow.dis .mmsg, .remrow.dis .mrep, .remrow.dis .msub { opacity: .45; }
+  select.field { -webkit-appearance: none; appearance: none; cursor: pointer; padding-right: 28px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  .field { font: inherit; font-size: 16px; color: var(--text); background: var(--track); border: 0; border-radius: 10px; padding: 8px 12px; width: 100%; min-width: 0; outline: none; }
+  .field:focus { box-shadow: 0 0 0 3px rgba(41,151,255,.45); }
+  .sw { position: relative; width: 51px; height: 31px; flex: none; display: inline-block; }
+  .sw input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .sw span { position: absolute; inset: 0; border-radius: 31px; background: var(--track); transition: background .25s; cursor: pointer; }
+  .sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.2); transition: transform .25s cubic-bezier(.25,.1,.25,1); }
+  .sw input:checked + span { background: var(--green); }
+  .sw input:checked + span::after { transform: translateX(20px); }
+  .xbtn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 22px; line-height: 1; padding: 4px 6px; cursor: pointer; border-radius: 8px; }
+  .xbtn:hover { color: var(--red); }
+  .topic { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: var(--text); background: var(--track); border-radius: 6px; padding: 2px 8px; }
+
+  .tabs { position: sticky; top: 12px; z-index: 10; display: flex; justify-content: center; margin: 0 auto 8px; }
+  .tabs nav { display: inline-flex; gap: 4px; padding: 4px; border-radius: 980px; background: rgba(28,28,30,.82);
+              backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 0 0 1px var(--hair); }
+  .tabs a { color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 500; padding: 8px 18px; border-radius: 980px; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: 6px; transition: background .2s, color .2s; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a.active { background: var(--track); color: var(--text); }
+  .tabs .badge { font-size: 12px; background: var(--blue); color: #fff; border-radius: 980px; padding: 0 7px; min-width: 18px; text-align: center; }
+  .tabs .badge:empty { display: none; }
+  .page[hidden] { display: none; }
+  .tabs nav { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tabs nav::-webkit-scrollbar { display: none; }
+
+  /* Access */
+  .inethead { display: flex; align-items: center; gap: 22px; padding: 28px; flex-wrap: wrap; }
+  .inetstate { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .inetstate.on { color: var(--green); } .inetstate.off { color: var(--orange); }
+  .btn.big { padding: 12px 26px; font-size: 17px; }
+  .btn.red { background: var(--red); } .btn.green { background: var(--green); color: #000; }
+  .lockbar { display: flex; align-items: center; gap: 10px; padding: 14px 28px; border-top: 1px solid var(--hair); font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+  .lockbar .grow { flex: 1; }
+  .seg { display: inline-flex; background: var(--track); border-radius: 9px; padding: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+  .seg button.sel { background: #48484a; color: var(--text); }
+  .seg button.sel.always { background: var(--green); color: #000; }
+  .seg button.sel.off { background: var(--red); color: #fff; }
+  .seg.locked { opacity: .55; }
+  .schedrow { display: grid; grid-template-columns: auto auto 140px 140px 1fr auto; gap: 10px 14px; align-items: center; padding: 12px 28px; border-top: 1px solid var(--hair); }
+  .schedrow.dis .chips, .schedrow.dis .field { opacity: .45; }
+  #schedList.locked { opacity: .5; }
+  #schedList.locked * { pointer-events: none; }
+  .lockhint { font-size: 13px; color: var(--muted); }
+  .chips { display: flex; gap: 4px; }
+  .chip { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--track); color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
+  .chip.on { background: var(--blue); color: #fff; }
+  .arrow { color: var(--muted); font-size: 13px; text-align: center; }
+  /* Security */
+  .shieldhead { display: flex; align-items: flex-end; gap: 28px; padding: 28px; flex-wrap: wrap; }
+  .bignum { font-size: 64px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .spark { display: flex; align-items: flex-end; gap: 4px; height: 44px; }
+  .spark i { width: 14px; background: var(--track); border-radius: 3px 3px 0 0; position: relative; }
+  .spark i.today { background: var(--red); }
+  .mapwrap { position: relative; margin: 0 20px 20px; border-radius: 16px; overflow: hidden; background: #0b0b0c; }
+  .mapwrap img, .mapwrap svg { display: block; width: 100%; height: auto; }
+  .mapwrap svg { position: absolute; inset: 0; height: 100%; }
+  .mapwrap .dot { fill: #ff453a; fill-opacity: .55; stroke: #ff6b61; stroke-width: 1; }
+  .mapwrap .halo { fill: #ff453a; fill-opacity: .18; animation: halo 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  .mapwrap .arc { fill: none; stroke: #ff453a; stroke-opacity: .35; stroke-width: 1; stroke-dasharray: 4 6; animation: dash 1.6s linear infinite; }
+  .mapwrap .home { fill: #30d158; stroke: #000; stroke-width: 1.5; }
+  @keyframes halo { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(2.2); opacity: 0; } }
+  @keyframes dash { to { stroke-dashoffset: -20; } }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+  .cbar { height: 6px; border-radius: 3px; background: var(--red); opacity: .75; margin-top: 4px; }
+  .hours { display: flex; align-items: flex-end; gap: 3px; height: 60px; padding: 0 28px; }
+  .hours i { flex: 1; background: #48484a; border-radius: 2px 2px 0 0; min-height: 2px; }
+  .hours i.now { background: var(--red); }
+  .hourlbl { display: flex; justify-content: space-between; padding: 4px 28px 18px; font-size: 11px; color: var(--muted); }
+  .attrib { font-size: 11px; color: var(--muted); text-align: center; margin-top: 14px; }
+  .attrib a { color: var(--muted); }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } .bignum { font-size: 48px; } .shieldhead { padding: 22px 20px; } .mapwrap { margin: 0 10px 14px; } .hours, .hourlbl { padding-left: 20px; padding-right: 20px; } }
+
+  /* Heatmap */
+  .hmtools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 16px 28px; border-top: 1px solid var(--hair); }
+  .hmtools .grow { flex: 1; }
+  .hmlive { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .hmlive b { font-size: 20px; }
+  .plan { position: relative; margin: 0 28px 20px; border-radius: 14px; overflow: hidden; background: var(--track); cursor: crosshair; user-select: none; -webkit-user-select: none; }
+  .plan img { display: block; width: 100%; height: auto; filter: grayscale(.4) brightness(.8); }
+  .plan canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .plan .ping { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; animation: ping 1s ease-out infinite; pointer-events: none; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }
+  .planempty { padding: 60px 28px; text-align: center; color: var(--muted); cursor: default; }
+  .legend { display: flex; align-items: center; gap: 10px; padding: 0 28px 22px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend .bar { flex: 1; min-width: 160px; height: 10px; border-radius: 5px;
+    background: linear-gradient(90deg, #ff453a, #ff9f0a, #ffd60a, #9be15d, #30d158); }
+  .steps { padding: 0 28px 18px; color: var(--muted); font-size: 15px; }
+  .steps li { margin: 2px 0 2px 18px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 22px; }
+  .modal[hidden] { display: none; }
+  .modal .sheet { background: var(--card); border-radius: 18px; padding: 26px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 0 0 1px var(--hair); }
+  .modal .sheet h3 { font-size: 20px; color: var(--text); }
+  .modal .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .modal .err { color: var(--red); font-size: 13px; min-height: 18px; }
+  .page > h2:first-child { margin-top: 36px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 40px; }
+  footer.err { color: var(--red); }
+
+  @media (max-width: 860px) {
+    .boxes { grid-template-columns: 1fr; }
+    .wide { grid-template-columns: 1fr 1fr; }
+    .stat:nth-child(3) { border-left: none; } .stat:nth-child(n+3) { border-top: 1px solid var(--hair); }
+  }
+  @media (max-width: 760px) {
+    main { padding-top: 44px; }
+    h1 { font-size: 40px; } .tagline { font-size: 19px; }
+    .tabs nav { gap: 0; } .tabs a { padding: 7px 9px; font-size: 13.5px; gap: 4px; } .tabs .badge { padding: 0 5px; }
+    .inethead { padding: 22px 20px; } .inetstate { font-size: 32px; } .inethead .btn { width: 100%; }
+    .lockbar { padding: 12px 20px; }
+    #accList .row { grid-template-columns: 1fr; gap: 8px; } #accList .right { text-align: left; padding-left: 46px; }
+    .hmtools, .steps, .legend { padding-left: 20px; padding-right: 20px; } .plan { margin: 0 12px 16px; }
+    .schedrow { grid-template-columns: auto 1fr auto; padding: 12px 20px; } .schedrow .chips { grid-column: 1 / -1; grid-row: 2; }
+    .schedrow .tfrom { grid-column: 1 / 2; grid-row: 3; } .schedrow .arrow { display: none; } .schedrow .tto { grid-column: 2 / 4; grid-row: 3; }
+    .hero { margin-bottom: 28px; }
+    h2 { font-size: 28px; margin-top: 48px; }
+    .big { font-size: 24px; }
+    .stat { padding: 18px 20px; }
+    .meta .mac { display: none; }
+    .row { padding: 12px 20px; } .row + .row::before { left: 66px; }
+    .grouphead { padding-left: 20px; }
+    .tag { display: none; }
+    .apps { grid-template-columns: 1fr 1fr; gap: 14px; }
+    .app { flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px; }
+    .uphead { flex-wrap: wrap; padding: 22px 20px; } .uphead .grow { flex-basis: calc(100% - 84px); } .uphead .btn { width: 100%; }
+    .uprow, .upfoot { padding-left: 20px; padding-right: 20px; }
+    .remrow { grid-template-columns: auto 1fr 1fr auto; padding: 12px 20px; gap: 10px; } .remrow .sw { grid-column: 1; grid-row: 1; } .remrow .mmsg { grid-column: 2 / 4; grid-row: 1; }
+    .remrow .xbtn { grid-column: 4; grid-row: 1; } .remrow .mtime { grid-column: 1 / 3; grid-row: 2; } .remrow .mrep { grid-column: 3 / 5; grid-row: 2; } .remrow .msub { grid-column: 1 / -1; grid-row: 3; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="eyebrow">PN42 &#xb7; OPNsense &#xb7; R7800</div>
+    <h1>Home network</h1>
+    <p class="tagline" id="tagline">Checking in&#x2026;</p>
+    <div class="status-pill"><span class="pulse unknown" id="pulse"></span><span id="netText">Internet status</span></div>
+  </section>
+
+  <div class="tabs"><nav>
+    <a href="#overview" data-tab="overview">Overview</a>
+    <a href="#devices" data-tab="devices">Devices <span class="badge" id="devBadge"></span></a>
+    <a href="#access" data-tab="access">Access <span class="badge" id="accBadge"></span></a>
+    <a href="#security" data-tab="security">Security</a>
+    <a href="#wifi" data-tab="wifi">Wi-Fi</a>
+    <a href="#reminders" data-tab="reminders">Reminders</a>
+    <a href="#updates" data-tab="updates">Updates <span class="badge" id="updBadge"></span></a>
+  </nav></div>
+
+  <div class="page" data-page="overview">
+  <h2>Internet</h2>
+  <p class="section-sub">Your connection, measured by OPNsense and the R7800.</p>
+  <section class="wide">
+    <div class="stat"><h3>Connection</h3><div class="big" id="inet">&#x2013;</div><div class="detail" id="inetSub">&nbsp;</div></div>
+    <div class="stat"><h3>Speed right now</h3><div class="big" id="speed">&#x2013;</div><div class="detail" id="speedSub">&nbsp;</div></div>
+    <div class="stat"><h3>Latency</h3><div class="big" id="lat">&#x2013;</div><div class="detail" id="latSub">&nbsp;</div></div>
+    <div class="stat"><h3>Ad blocking</h3><div class="big" id="ads">&#x2013;</div><div class="detail" id="adsSub">&nbsp;</div></div>
+  </section>
+  <div class="outages" id="outages"></div>
+  <div class="outages" id="tripLine"></div>
+
+  <h2>Health</h2>
+  <p class="section-sub">The three boxes that run your network.</p>
+  <section class="boxes">
+    <div class="box" id="boxPve">
+      <div class="boxhead"><div class="appicon g-orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+        <div><div class="boxtitle">PN42 &#xb7; Proxmox</div><div class="meta" id="pveVer">&nbsp;</div></div></div>
+      <div class="rings">
+        <div class="ringwrap"><div class="ring"><svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="40"/><circle class="fill" id="pveCpuR" cx="48" cy="48" r="40"/></svg><div class="num" id="pveCpu">&#x2013;</div></div><div class="meta">Processor</div></div>
+        <div class="ringwrap"><div class="ring"><svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="40"/><circle class="fill" id="pveMemR" cx="48" cy="48" r="40"/></svg><div class="num" id="pveMem">&#x2013;</div></div><div class="meta">Memory</div></div>
+      </div>
+      <dl class="kv" id="pveKv"></dl>
+      <div class="guests" id="pveGuests"></div>
+    </div>
+    <div class="box" id="boxOpn">
+      <div class="boxhead"><div class="appicon g-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/></svg></div>
+        <div><div class="boxtitle">OPNsense</div><div class="meta">Router &#xb7; firewall &#xb7; DNS</div></div></div>
+      <div class="rings">
+        <div class="ringwrap"><div class="ring"><svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="40"/><circle class="fill" id="opnCpuR" cx="48" cy="48" r="40"/></svg><div class="num" id="opnCpu">&#x2013;</div></div><div class="meta">Processor</div></div>
+        <div class="ringwrap"><div class="ring"><svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="40"/><circle class="fill" id="opnMemR" cx="48" cy="48" r="40"/></svg><div class="num" id="opnMem">&#x2013;</div></div><div class="meta">Memory</div></div>
+      </div>
+      <dl class="kv" id="opnKv"></dl>
+    </div>
+    <div class="box" id="boxAp">
+      <div class="boxhead"><div class="appicon g-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/><path d="M2 9a14 14 0 0 1 20 0"/></svg></div>
+        <div><div class="boxtitle">R7800</div><div class="meta" id="apVer">Wi-Fi &#xb7; switch</div></div></div>
+      <div class="rings">
+        <div class="ringwrap"><div class="ring"><svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="40"/><circle class="fill" id="apCpuR" cx="48" cy="48" r="40"/></svg><div class="num" id="apCpu">&#x2013;</div></div><div class="meta">Processor</div></div>
+        <div class="ringwrap"><div class="ring"><svg viewBox="0 0 96 96"><circle class="track" cx="48" cy="48" r="40"/><circle class="fill" id="apMemR" cx="48" cy="48" r="40"/></svg><div class="num" id="apMem">&#x2013;</div></div><div class="meta">Memory</div></div>
+      </div>
+      <dl class="kv" id="apKv"></dl>
+    </div>
+  </section>
+
+  <h2>Apps</h2>
+  <p class="section-sub">Everything your network runs, one tap away.</p>
+  <section class="apps" id="apps"></section>
+  </div>
+
+  <div class="page" data-page="devices" hidden>
+
+  <h2>Devices</h2>
+  <p class="section-sub">Everything online right now, by network. Tap the pencil to give a device a name.</p>
+  <div class="list" id="devices"><div class="row"><div class="meta">Loading&#x2026;</div></div></div>
+  </div>
+
+  <div class="page" data-page="access" hidden>
+  <h2>Internet access</h2>
+  <p class="section-sub">Pause the internet for the home network, on a schedule or right now, and choose per device. Every change needs your password.</p>
+  <div class="update">
+    <div class="inethead">
+      <div class="grow" style="flex:1;min-width:220px">
+        <h3>Home network internet</h3>
+        <div class="inetstate" id="inetState">&#x2013;</div>
+        <div class="upsub" id="inetWhy">&nbsp;</div>
+      </div>
+      <button class="btn big" id="inetBtn" disabled>&#x2013;</button>
+    </div>
+    <div class="lockbar">
+      <span id="lockIcon">&#x1f512;</span><span class="grow" id="lockText">Locked</span>
+      <button class="btn ghost" id="lockBtn">Unlock</button>
+      <button class="btn ghost" id="pwBtn" hidden>Change password</button>
+    </div>
+  </div>
+
+  <h2 style="font-size:24px;margin-top:40px">Schedule</h2>
+  <p class="section-sub">Times when the internet is off for <b>Normal</b> devices on the home network. IoT and Always devices are not affected.</p>
+  <div class="update">
+    <div id="schedList"></div>
+    <div class="upfoot">
+      <span class="meta">Warn phones <select class="field" id="warnSel" style="width:auto;display:inline-block;padding:5px 30px 5px 10px;font-size:14px">
+        <option value="0">Off</option><option value="5">5 min before</option><option value="10">10 min before</option>
+        <option value="15">15 min before</option><option value="30">30 min before</option><option value="60">1 hour before</option></select></span>
+      <span class="lockhint" id="schedHint"></span>
+      <button class="btn ghost" id="schedAdd">+ Add time</button>
+      <button class="btn" id="schedSave" disabled>Save schedule</button>
+    </div>
+  </div>
+
+  <h2 style="font-size:24px;margin-top:40px">Devices</h2>
+  <p class="section-sub"><b>Always</b> ignores pauses &#xb7; <b>Normal</b> follows the switch and the schedule &#xb7; <b>Off</b> never gets internet. Phones must have &#x201c;private Wi-Fi address&#x201d; turned off for your network, or they change identity.</p>
+  <div class="list" id="accList"><div class="row"><div class="meta">Loading&#x2026;</div></div></div>
+  </div>
+
+  <div class="modal" id="pwModal" hidden>
+    <form class="sheet" id="pwForm" autocomplete="off">
+      <h3 id="pwTitle">Unlock</h3>
+      <div class="meta" id="pwHint"></div>
+      <input class="field" type="password" id="pw1" placeholder="Password" autocomplete="current-password">
+      <input class="field" type="password" id="pw2" placeholder="Repeat password" hidden autocomplete="new-password">
+      <div class="err" id="pwErr"></div>
+      <div class="acts"><button type="button" class="btn ghost" id="pwCancel">Cancel</button><button type="submit" class="btn" id="pwOk">Unlock</button></div>
+    </form>
+  </div>
+
+  <div class="page" data-page="security" hidden>
+  <h2>Attacks blocked</h2>
+  <p class="section-sub">Uninvited connection attempts from the internet, turned away by OPNsense. Nothing on your network was reachable.</p>
+  <div class="update">
+    <div class="shieldhead">
+      <div style="flex:1;min-width:220px">
+        <h3>Blocked today</h3>
+        <div class="bignum" id="atkTotal">&#x2013;</div>
+        <div class="upsub" id="atkSub">&nbsp;</div>
+      </div>
+      <div><h3 style="margin-bottom:6px">Last 7 days</h3><div class="spark" id="atkDays"></div></div>
+    </div>
+    <div class="mapwrap" id="atkMap"><img src="/home-map.svg" alt="World map"><svg id="atkDots" viewBox="0 16.7 1000 394.4" preserveAspectRatio="none"></svg></div>
+    <div class="hours" id="atkHours"></div>
+    <div class="hourlbl"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+  </div>
+  <div class="cols">
+    <div class="list"><div class="grouphead">Top countries</div><div id="atkCountries"></div></div>
+    <div class="list"><div class="grouphead">What they tried</div><div id="atkPorts"></div></div>
+  </div>
+  <div class="list" style="margin-top:20px"><div class="grouphead">Latest attempts</div><div id="atkRecent"></div></div>
+  <div class="list" style="margin-top:20px"><div class="grouphead">Inside: IoT tripwire</div><div id="atkTrip"></div></div>
+  <div class="attrib">IP to country by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a> (CC BY 4.0) &#xb7; Map: Natural Earth</div>
+  </div>
+
+  <div class="page" data-page="wifi" hidden>
+  <h2>Wi-Fi heatmap</h2>
+  <p class="section-sub">See how strong the Wi-Fi is in every room. Your phone is the measuring tool.</p>
+  <div class="update">
+    <ol class="steps" style="padding-top:22px">
+      <li>Upload a floor plan &#x2013; a photo of a hand-drawn sketch is fine.</li>
+      <li>Open this page on your phone, connected to the <b>home Wi-Fi</b>.</li>
+      <li>Stand somewhere, tap that spot on the plan and hold still for 3 seconds. Repeat in every room, near walls and corners too.</li>
+    </ol>
+    <div class="hmtools">
+      <span class="hmlive" id="hmLive">Checking this device&#x2026;</span>
+      <span class="grow"></span>
+      <div class="seg" id="hmBand"><button type="button" data-b="all" class="sel">All</button><button type="button" data-b="5">5 GHz</button><button type="button" data-b="2.4">2.4 GHz</button></div>
+    </div>
+    <div class="plan" id="plan"><div class="planempty" id="planEmpty">No floor plan yet.</div><img id="planImg" alt="Floor plan" hidden><canvas id="heat"></canvas></div>
+    <div class="legend"><span>Poor</span><span class="bar"></span><span>Excellent</span><span id="hmCount"></span></div>
+    <div class="upfoot">
+      <span><button class="btn ghost" id="hmUpload">Upload floor plan</button><input type="file" id="hmFile" accept="image/*" hidden></span>
+      <span><button class="btn ghost" id="hmUndo">Undo last</button> <button class="btn ghost" id="hmClear">Clear points</button></span>
+    </div>
+  </div>
+  </div>
+
+  <div class="page" data-page="reminders" hidden>
+
+  <h2>Reminders</h2>
+  <p class="section-sub">Anything you need a nudge for &#x2013; sent to every phone subscribed in ntfy. Keep messages general &#x2013; anyone who knows the topic can read them.</p>
+  <div class="update" id="rem">
+    <div class="uphead">
+      <div class="appicon g-pink"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+      <div class="grow"><div class="uptitle">Phone reminders</div><div class="upsub" id="remNote">Loading&#x2026;</div></div>
+      <button class="btn" id="remSave" disabled>Save</button>
+    </div>
+    <div id="remList"></div>
+    <div class="upfoot">
+      <span class="meta" id="remTopic"></span>
+      <span><button class="btn ghost" id="remAdd">+ Add reminder</button> <button class="btn ghost" id="remTest">Send test</button></span>
+    </div>
+  </div>
+
+  </div>
+
+  <div class="page" data-page="updates" hidden>
+  <h2>Software Update</h2>
+  <p class="section-sub">Checks only when you ask. Nothing is installed automatically.</p>
+  <div class="update">
+    <div class="uphead">
+      <div class="appicon g-gray"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></div>
+      <div class="grow"><div class="uptitle">Check everything</div><div class="upsub" id="upNote">Not checked yet.</div></div>
+      <button class="btn" id="checkBtn">Check Now</button>
+    </div>
+  </div>
+  <div class="update">
+    <div class="uphead">
+      <div class="appicon g-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/></svg></div>
+      <div class="grow"><div class="uptitle" id="upApTitle">R7800 &#xb7; OpenWrt</div><div class="upsub" id="upApNote">&#x2013;</div></div>
+    </div>
+    <div id="upApList"></div>
+    <div class="upfoot" id="upApFoot" hidden>
+      <span class="meta">Copies the safe updates only. Take a backup first, then paste over SSH.</span>
+      <button class="btn" id="copyCmd">Copy Update Command</button>
+    </div>
+  </div>
+  <div class="update">
+    <div class="uphead">
+      <div class="appicon g-orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg></div>
+      <div class="grow"><div class="uptitle" id="upPveTitle">PN42 &#xb7; Proxmox</div><div class="upsub" id="upPveNote">&#x2013;</div></div>
+      <a class="btn ghost" href="https://10.0.20.2:8006/" target="_blank" rel="noopener">Open Proxmox</a>
+    </div>
+    <div id="upPveList"></div>
+  </div>
+  <div class="update">
+    <div class="uphead">
+      <div class="appicon g-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/></svg></div>
+      <div class="grow"><div class="uptitle">OPNsense</div><div class="upsub">The dashboard key is read-only, so it can&#x2019;t look for updates. Check in OPNsense: System &#x2192; Firmware.</div></div>
+      <a class="btn ghost" href="https://10.0.20.1/ui/core/firmware#status" target="_blank" rel="noopener">Open Firmware</a>
+    </div>
+  </div>
+
+  </div>
+
+  <footer id="stamp">Updating every 5 seconds</footer>
+  <div class="toast" id="toast"></div>
+</main>
+
+<script>
+const API = '/cgi-bin/home-status';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const C = 2 * Math.PI * 40;
+const pad = n => String(n).padStart(2, '0');
+
+function setRing(id, frac, color) {
+  const el = $(id);
+  el.style.strokeDasharray = C;
+  el.style.strokeDashoffset = C * (1 - Math.max(0, Math.min(1, frac || 0)));
+  el.style.stroke = color;
+}
+const level = (v, warn, bad) => v < warn ? css('--blue') : v < bad ? css('--orange') : css('--red');
+function ring(id, pct, warn = 75, bad = 90) {
+  if (pct == null || isNaN(pct)) { $(id).innerHTML = '&#x2013;'; setRing(id + 'R', 0, css('--blue')); return; }
+  $(id).innerHTML = `${Math.round(pct)}<small>%</small>`;
+  setRing(id + 'R', pct / 100, level(pct, warn, bad));
+}
+function fmtUptime(s) {
+  s = +s || 0;
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m} min`;
+}
+const gb = b => (b / 1073741824).toFixed(1) + ' GB';
+function mbit(bits) {
+  const m = bits / 1e6;
+  return m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2);
+}
+const kv = rows => rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd title="${esc(v)}">${v}</dd>`).join('');
+const dot = s => `<span class="dot ${s}"></span>`;
+
+// ---------- live health + internet ----------
+let ONLINE = null;
+function render(d) {
+  const n = d.net || {}, o = d.opn || {}, p = d.pve || {}, a = d.r7800 || {};
+
+  // Internet
+  const up = n.internet === 'up', down = n.internet === 'down';
+  $('pulse').className = 'pulse ' + (up ? '' : down ? 'bad' : 'unknown');
+  $('netText').textContent = up ? 'Internet connected' : down ? 'Internet is down' : 'Internet status unknown';
+  $('inet').textContent = up ? 'Online' : down ? 'Offline' : 'Unknown';
+  $('inet').className = 'big ' + (up ? 'good' : down ? 'bad' : '');
+  $('inetSub').textContent = n.wan_ip ? `WAN ${n.wan_ip}` : 'WAN address unknown';
+
+  const [rx, tx] = (n.rate || '').split(' ').map(Number);
+  if (!isNaN(rx) && n.rate) {
+    $('speed').innerHTML = `&#x2193; ${mbit(rx)} <small>Mbit/s</small>`;
+    $('speedSub').textContent = `\u2191 ${mbit(tx)} Mbit/s upload`;
+  } else { $('speed').innerHTML = '&#x2013;'; $('speedSub').textContent = 'Measuring\u2026'; }
+
+  const delay = parseFloat(n.delay);
+  if (!isNaN(delay)) {
+    $('lat').innerHTML = `${delay.toFixed(1)} <small>ms</small>`;
+    $('lat').className = 'big ' + (delay < 30 ? '' : delay < 80 ? 'warn' : 'bad');
+    $('latSub').textContent = `Packet loss ${n.loss && n.loss !== '~' ? n.loss : '0 %'}`;
+  } else {
+    $('lat').innerHTML = '&#x2013;'; $('lat').className = 'big';
+    $('latSub').textContent = 'Turn on gateway monitoring in OPNsense';
+  }
+
+  const ad = n.adblock;
+  $('ads').textContent = ad === 'on' ? 'Working' : ad === 'off' ? 'Not blocking' : ad === 'dns_down' ? 'DNS down' : 'Checking\u2026';
+  $('ads').className = 'big ' + (ad === 'on' ? 'good' : ad === 'off' || ad === 'dns_down' ? 'bad' : '');
+  $('adsSub').textContent = ad === 'on' ? 'Test ad domain is blocked \u00b7 every 5 min' : ad === 'off' ? 'A test ad domain got through' : ad === 'dns_down' ? 'OPNsense DNS is not answering' : ' ';
+
+  const trips = n.trips || [];
+  if ($('atkTrip')) $('atkTrip').innerHTML = n.tripwire !== 'armed' ? '<div class="row"><div class="meta">Tripwire is not armed.</div></div>' :
+    (trips.length ? trips.slice().reverse().map(t => `<div class="row"><div class="meta" style="color:var(--text)">\ud83d\udea8 ${esc(t)}</div></div>`).join('')
+      : '<div class="row"><div class="meta">Armed on 10.0.40.9 \u00b7 nothing has touched it.</div></div>');
+  $('tripLine').innerHTML = n.tripwire === 'armed'
+    ? (trips.length ? `\ud83d\udea8 Tripwire: ${esc(trips[trips.length - 1])}` : 'Tripwire on the IoT network is armed \u00b7 no alerts.')
+    : (n.tripwire === 'off' ? 'Tripwire is not armed.' : '');
+  const outs = n.outages || [];
+  $('outages').textContent = outs.length ? 'Recent: ' + outs.slice().reverse().slice(0, 3).join(' \u00b7 ') : 'No outages recorded.';
+
+  // PN42 / Proxmox
+  $('boxPve').classList.toggle('stale', !p.ok);
+  ring('pveCpu', p.cpu ? parseFloat(p.cpu) * 100 : null, 70, 90);
+  ring('pveMem', p.mem_total ? p.mem_used / p.mem_total * 100 : null, 80, 92);
+  $('pveVer').textContent = p.version ? p.version.replace(/^pve-manager\//, 'Proxmox ').replace(/\/.*/, '') : (p.ok ? ' ' : 'Not reachable');
+  $('pveKv').innerHTML = kv([
+    ['Up', p.uptime ? esc(fmtUptime(p.uptime)) : '&#x2013;'],
+    ['Memory', p.mem_total ? `${gb(p.mem_used)} of ${gb(p.mem_total)}` : '&#x2013;'],
+    ['Disk', p.disk_total ? `${gb(p.disk_used)} of ${gb(p.disk_total)}` : '&#x2013;'],
+    ['Load', esc(p.load || '&#x2013;')]
+  ]);
+  $('pveGuests').innerHTML = (p.guests || []).map(g => {
+    const on = g.status === 'running';
+    const mem = g.maxmem > 0 ? ` \u00b7 ${Math.round(g.mem / g.maxmem * 100)}% RAM` : '';
+    return `<div class="guest">${dot(on ? 'on' : 'off')}<span class="g">${esc(g.id)} ${esc(g.name)}</span>
+      <span class="meta">${on ? esc(fmtUptime(g.uptime)) + mem : esc(g.status)}</span></div>`;
+  }).join('') || '<div class="meta">No virtual machines found</div>';
+
+  // OPNsense
+  $('boxOpn').classList.toggle('stale', !o.ok);
+  ring('opnCpu', o.idle ? 100 - parseFloat(o.idle) : null, 70, 90);
+  const [ou, ot] = (o.mem || '').split(' ').map(Number), [su, stt] = (o.swap || '').split(' ').map(Number);
+  ring('opnMem', ot ? ou / ot * 100 : null, 80, 92);
+  $('opnKv').innerHTML = kv([
+    ['Up', o.uptime ? esc(fmtUptime(o.uptime)) : '&#x2013;'],
+    ['Memory', ot ? `${ou} of ${ot} MB` : '&#x2013;'],
+    ['Swap', stt ? `${su} of ${stt} MB` : '&#x2013;'],
+    ['Load', esc(o.load || '&#x2013;')],
+    ['DNS (Unbound)', !o.unbound ? '&#x2013;' : dot(o.unbound === '1' ? 'on' : 'off') + (o.unbound === '1' ? ' Running' : ' Stopped')],
+    ['DHCP (Dnsmasq)', !o.dhcp ? '&#x2013;' : dot(o.dhcp === '1' ? 'on' : 'off') + (o.dhcp === '1' ? ' Running' : ' Stopped')]
+  ]);
+
+  // R7800
+  const cores = a.cores || 2, cpu = Math.min(100, parseFloat(a.load) / cores * 100);
+  ring('apCpu', cpu, 70, 90);
+  ring('apMem', a.mem_total ? (a.mem_total - a.mem_avail) / a.mem_total * 100 : null, 80, 92);
+  $('apVer').textContent = a.fw ? `OpenWrt ${a.fw}` : 'Wi-Fi \u00b7 switch';
+  const t = a.temp_mc > 0 ? a.temp_mc / 1000 : null;
+  $('apKv').innerHTML = kv([
+    ['Up', esc(fmtUptime(a.uptime))],
+    ['Memory', a.mem_total ? `${Math.round((a.mem_total - a.mem_avail) / 1024)} of ${Math.round(a.mem_total / 1024)} MB` : '&#x2013;'],
+    ['Temperature', t ? `${t.toFixed(0)} \u00b0C` : '&#x2013;'],
+    ['Wi-Fi clients', `${a.wifi5 || 0} \u00d7 5 GHz \u00b7 ${a.wifi24 || 0} \u00d7 2.4 GHz`],
+    ['Load', esc(a.load || '&#x2013;')]
+  ]);
+
+  $('tagline').textContent = (ONLINE != null ? `${ONLINE} device${ONLINE === 1 ? '' : 's'} online. ` : '') +
+    (o.uptime ? `Router up for ${fmtUptime(o.uptime)}.` : '');
+  $('stamp').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  $('stamp').className = '';
+}
+async function refresh() {
+  try {
+    const r = await fetch(API, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    render(await r.json());
+    if (INET) renderInet();
+  } catch (e) {
+    $('stamp').textContent = 'Can\u2019t reach the dashboard right now (' + e.message + ')';
+    $('stamp').className = 'err';
+  }
+}
+
+// ---------- devices ----------
+const INFRA = { '10.0.20.1': 'OPNsense', '10.0.20.2': 'PN42 \u00b7 Proxmox', '10.0.20.3': 'R7800', '10.0.30.1': 'OPNsense', '10.0.40.1': 'OPNsense', '10.0.30.10': 'Docker (CT 101)' };
+const NETS = [
+  { key: '20', title: 'Home network', cls: 'on' },
+  { key: '40', title: 'IoT', cls: 'iot' },
+  { key: '30', title: 'Lab', cls: 'lab' },
+  { key: '', title: 'Connecting\u2026 (no address yet)', cls: '' }
+];
+const ICONS = {
+  wifi: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 12.5a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Zm0-4a5 5 0 0 1 3.54 1.46l-1.06 1.06a3.5 3.5 0 0 0-4.96 0L4.46 9.96A5 5 0 0 1 8 8.5Zm0-4c2.35 0 4.5.95 6.05 2.5L13 8.05a7 7 0 0 0-9.9 0L1.95 7A8.5 8.5 0 0 1 8 4.5Z"/></svg>',
+  wired: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 1h6v4h2v5h-3v5H6v-5H3V5h2V1Zm1.5 1.5v2.5h3V2.5h-3Z"/></svg>'
+};
+const PEN = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M11.5 1.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L6 13l-3.5 1 1-3.5 8-9Z"/></svg>';
+function bars(sig) {
+  const n = parseInt(sig, 10);
+  if (isNaN(n)) return '';
+  const lit = n >= -55 ? 4 : n >= -65 ? 3 : n >= -75 ? 2 : 1;
+  return `<span class="bars" title="${n} dBm">${[1,2,3,4].map(i => `<i class="${i <= lit ? 'lit' : ''}"></i>`).join('')}</span>`;
+}
+function addrKind(ip) {
+  const last = +String(ip).split('.')[3];
+  if (!ip) return '';
+  if (last < 10) return 'Network gear';
+  if (last < 100) return 'Fixed';
+  if (last <= 200) return 'Automatic';
+  return '';
+}
+const devName = d => d.name || INFRA[d.ip] || (d.host && d.host !== '?' ? d.host.replace(/\.home\.arpa$/, '') : '') || (d.vendor ? `${d.vendor} device` : 'Unnamed device');
+let DEVS = [];
+function renderDevices(j) {
+  DEVS = j.devices || [];
+  ONLINE = DEVS.length;
+  $('devBadge').textContent = DEVS.length || '';
+  if (INET) renderAccessDevices();
+  if (!j.arp_ok && !DEVS.length) {
+    $('devices').innerHTML = '<div class="row"><div class="meta">No device list yet. In OPNsense, give the <b>dashboard</b> user the privilege <b>Diagnostics: ARP Table</b>.</div></div>';
+    return;
+  }
+  let html = '';
+  for (const net of NETS) {
+    const list = DEVS.filter(d => (net.key ? String(d.ip).split('.')[2] === net.key : !d.ip))
+      .sort((a, b) => devName(a).localeCompare(devName(b)));
+    if (!list.length) continue;
+    html += `<div class="grouphead">${esc(net.title)} \u00b7 ${list.length}</div>`;
+    html += list.map(d => {
+      const wifi = !!d.band, k = addrKind(d.ip);
+      const conn = wifi ? `Wi-Fi \u00b7 ${d.band} GHz` : 'Wired';
+      return `<div class="row">
+        <div class="who"><div class="icon ${net.cls}">${ICONS[wifi ? 'wifi' : 'wired']}</div>
+          <div style="min-width:0"><div class="name"><span style="overflow:hidden;text-overflow:ellipsis">${esc(devName(d))}</span>
+            <button class="pen" data-mac="${esc(d.mac)}" title="Rename">${PEN}</button></div>
+            <div class="meta">${esc(d.ip || 'no address')}<span class="mac"> \u00b7 ${esc(d.mac)}${d.ssid ? ' \u00b7 ' + esc(d.ssid) : ''}</span></div></div></div>
+        <div class="right"><span class="conn">${esc(conn)}</span>${bars(d.signal)}${k ? `<span class="tag">${k}</span>` : ''}</div>
+      </div>`;
+    }).join('');
+  }
+  $('devices').innerHTML = html || '<div class="row"><div class="meta">No devices online</div></div>';
+}
+async function refreshDevices() {
+  try {
+    const r = await fetch(API + '?section=devices', { cache: 'no-store' });
+    if (r.ok) renderDevices(await r.json());
+  } catch (e) {}
+}
+$('devices').addEventListener('click', async e => {
+  const b = e.target.closest('.pen');
+  if (!b) return;
+  const d = DEVS.find(x => x.mac === b.dataset.mac);
+  const name = prompt('Name for this device (leave empty to reset):', d ? (d.name || devName(d)) : '');
+  if (name === null) return;
+  if (INET && INET.has_pw && !await needUnlock()) return;
+  try { await post('namesave', { pw: PW || '', mac: b.dataset.mac, name: name.trim() }); PW_T = Date.now(); toast('Name saved'); refreshDevices(); }
+  catch (err) { toast('Could not save (' + err.message + ')'); }
+});
+
+// ---------- apps ----------
+const G = {
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>',
+  wifi: '<path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/><path d="M2 9a14 14 0 0 1 20 0"/>',
+  boxes: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>'
+};
+const APPS = [
+  { key: 'proxmox',   name: 'Proxmox',     g: 'server', c: 'g-orange', url: 'https://10.0.20.2:8006/',        sub: 'Virtual machines' },
+  { key: 'opnsense',  name: 'OPNsense',    g: 'shield', c: 'g-red',    url: 'https://10.0.20.1/',             sub: 'Router & firewall' },
+  { key: 'luci',      name: 'R7800 LuCI',  g: 'wifi',   c: 'g-blue',   url: 'https://10.0.20.3/cgi-bin/luci', sub: 'Wi-Fi & switch' },
+  { key: 'dockge',    name: 'Dockge',      g: 'boxes',  c: 'g-teal',   url: 'http://10.0.30.10:5001/',        sub: 'Docker stacks' },
+  { key: 'kuma',      name: 'Uptime Kuma', g: 'pulse',  c: 'g-green',  url: 'http://10.0.30.10:3001/',        sub: 'Monitoring' },
+  { key: 'tailscale', name: 'Tailscale',   g: 'globe',  c: 'g-black',  url: 'https://login.tailscale.com/admin/machines', sub: 'Remote access' }
+];
+let SVCS = {};
+function renderApps() {
+  $('apps').innerHTML = APPS.map(a => {
+    const s = SVCS[a.key];
+    const st = !s ? { d: '', t: a.sub } : s === 'on' ? { d: 'on', t: a.sub } : s === 'none' ? { d: 'none', t: 'Not set up yet' } : { d: 'off', t: 'Not reachable' };
+    return `<a class="app" href="${a.url}" target="_blank" rel="noopener"><div class="appicon ${a.c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${G[a.g]}</svg></div>
+      <div style="min-width:0"><div class="appname">${a.name}</div><div class="appstate">${dot(st.d)}<span>${esc(st.t)}</span></div></div></a>`;
+  }).join('');
+}
+async function refreshApps() {
+  try { const r = await fetch(API + '?section=apps', { cache: 'no-store' }); if (r.ok) { SVCS = await r.json(); renderApps(); } } catch (e) {}
+}
+
+// ---------- shared ----------
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+async function post(section, body) {
+  const r = await fetch(API + '?section=' + section, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (j.ok === false) throw new Error(j.error || 'refused');
+  return j;
+}
+function ago(ts) {
+  const s = Math.floor(Date.now() / 1000 - ts);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(ts * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+// ---------- software update ----------
+let UPCMD = '', pollTimer = null;
+const row = (p, tag) => `<div class="uprow"><div><div class="pkg">${esc(p.name)}</div><div class="ver">${esc(p.from)} &rarr; ${esc(p.to)}</div></div>${tag ? `<span class="tag">${tag}</span>` : '<span></span>'}</div>`;
+function renderUpdates(u) {
+  const btn = $('checkBtn');
+  btn.disabled = u.running;
+  btn.innerHTML = u.running ? '<span class="spinner"></span>Checking\u2026' : 'Check Now';
+  const r = u.result;
+  if (!r) { $('upNote').textContent = u.running ? 'Looking for updates\u2026' : 'Not checked yet.'; return; }
+  $('upNote').textContent = `Checked ${ago(r.checked)}.`;
+
+  const a = r.r7800 || {};
+  const fwNew = a.fw_latest && a.fw_latest !== a.fw_current;
+  const pk = a.packages || [];
+  const normal = pk.filter(p => p.kind === 'app'), core = pk.filter(p => p.kind === 'core'), viaFw = pk.filter(p => p.kind === 'firmware');
+  $('upApTitle').textContent = `R7800 \u00b7 OpenWrt ${a.fw_current || ''}`;
+  $('upApNote').textContent = !a.index_ok ? 'Could not reach the package server.' : fwNew ? `OpenWrt ${a.fw_latest} is available.` :
+    (normal.length + core.length) ? `${normal.length + core.length} update${normal.length + core.length === 1 ? '' : 's'} available.` : 'Up to date.';
+  let rows = '';
+  if (fwNew) rows += `<div class="uprow"><div><div class="pkg">Firmware \u00b7 OpenWrt ${esc(a.fw_latest)}</div><div class="ver">${esc(a.fw_current)} &rarr; ${esc(a.fw_latest)} \u00b7 build a new image</div></div>
+      <a class="btn ghost" href="https://firmware-selector.openwrt.org/?target=ipq806x%2Fgeneric&id=netgear_r7800" target="_blank" rel="noopener">Get Firmware</a></div>`;
+  const luci = normal.filter(p => p.name.startsWith('luci')), apps = normal.filter(p => !p.name.startsWith('luci'));
+  rows += apps.map(p => row(p, '')).join('');
+  if (luci.length) rows += `<div class="uprow"><div><div class="pkg">Web interface (LuCI)</div><div class="ver">${luci.length} package${luci.length === 1 ? '' : 's'}</div></div><span class="tag">Update together</span></div>`;
+  rows += core.map(p => row(p, 'System core \u00b7 with care')).join('');
+  rows += viaFw.map(p => row(p, 'With next firmware')).join('');
+  $('upApList').innerHTML = rows;
+  $('updBadge').textContent = (normal.length + core.length + (fwNew ? 1 : 0) + ((r.pve || {}).packages || []).length) || '';
+  UPCMD = normal.length ? `apk update && apk upgrade ${normal.map(p => p.name).join(' ')}` : '';
+  $('upApFoot').hidden = !UPCMD;
+
+  const p = r.pve || {}, pp = p.packages || [];
+  $('upPveTitle').textContent = 'PN42 \u00b7 ' + (p.version ? p.version.replace(/^pve-manager\//, 'Proxmox ').replace(/\/.*/, '') : 'Proxmox');
+  $('upPveNote').textContent = !p.ok ? 'Could not reach Proxmox.' : !pp.length ? 'Up to date (as of Proxmox\u2019s last daily check).' :
+    `${pp.length} update${pp.length === 1 ? '' : 's'} waiting. Install them in Proxmox: Updates \u2192 Upgrade.`;
+  $('upPveList').innerHTML = pp.slice(0, 40).map(x => row(x, '')).join('') +
+    (pp.length > 40 ? `<div class="uprow"><div class="meta">\u2026 and ${pp.length - 40} more</div><span></span></div>` : '');
+}
+async function refreshUpdates(start) {
+  try {
+    const r = await fetch(API + '?section=updates', { method: start ? 'POST' : 'GET', cache: 'no-store' });
+    if (!r.ok) return;
+    const u = await r.json();
+    renderUpdates(u);
+    clearTimeout(pollTimer);
+    if (u.running) pollTimer = setTimeout(() => refreshUpdates(false), 3000);
+  } catch (e) {}
+}
+$('checkBtn').onclick = () => { renderUpdates({ running: true, result: null }); refreshUpdates(true); };
+$('copyCmd').onclick = () => UPCMD && copy(UPCMD, 'Update command copied');
+
+// ---------- reminders ----------
+const REM_MAX = 8;
+let REM = null, remDirty = false;
+const REPEATS = [1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30];
+const dayNum = iso => { const [y, mo, d] = iso.split('-').map(Number); return Math.round(Date.UTC(y, mo - 1, d) / 86400000); };
+const isoOf = n => new Date(n * 86400000).toISOString().slice(0, 10);
+function todayIso() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function nextDue(r) {
+  if (!r.every || r.every <= 1 || !/^\d{4}-\d{2}-\d{2}$/.test(r.start || '')) return '';
+  const now = new Date(), t = dayNum(todayIso()), s = dayNum(r.start);
+  let n = t <= s ? s : s + Math.ceil((t - s) / r.every) * r.every;
+  if (n === t && now.getHours() * 60 + now.getMinutes() >= r.h * 60 + r.m) n += r.every;
+  const days = n - t, d = new Date(isoOf(n) + 'T12:00:00Z');
+  const label = days === 0 ? 'today' : days === 1 ? 'tomorrow' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `${label} at ${pad(r.h)}:${pad(r.m)}`;
+}
+function remRow(r) {
+  const every = r.every || 1, start = r.start || todayIso();
+  const opts = REPEATS.map(n => `<option value="${n}" ${n === every ? 'selected' : ''}>${n === 1 ? 'Every day' : `Every ${n} days`}</option>`).join('');
+  return `<div class="remrow ${r.on ? '' : 'dis'}">
+    <label class="sw" title="On / off"><input type="checkbox" class="mon" ${r.on ? 'checked' : ''}><span></span></label>
+    <input class="field mtime" type="time" step="60" value="${pad(r.h)}:${pad(r.m)}" aria-label="Time">
+    <select class="field mrep" aria-label="Repeat">${opts}</select>
+    <input class="field mmsg" type="text" maxlength="80" value="${esc(r.msg)}" placeholder="e.g. Water the plants" aria-label="Message">
+    <button class="xbtn" title="Remove" aria-label="Remove">&times;</button>
+    <div class="msub" ${every > 1 ? '' : 'hidden'}>First time <input class="field mstart" type="date" value="${esc(start)}" aria-label="First date"><span>Next: <span class="mnext"></span></span></div>
+  </div>`;
+}
+function remRowData(rw) {
+  const t = rw.querySelector('.mtime').value;
+  if (!/^\d{2}:\d{2}/.test(t)) return null;
+  return { on: rw.querySelector('.mon').checked, h: +t.slice(0, 2), m: +t.slice(3, 5), every: +rw.querySelector('.mrep').value,
+           start: rw.querySelector('.mstart').value || todayIso(), msg: rw.querySelector('.mmsg').value.trim() };
+}
+function remUpdateRow(rw) {
+  const r = remRowData(rw);
+  rw.querySelector('.msub').hidden = !r || r.every <= 1;
+  rw.querySelector('.mnext').textContent = r ? (nextDue(r) || '\u2013') : '\u2013';
+}
+function remSetDirty(d) {
+  remDirty = d;
+  $('remSave').disabled = !d;
+  $('remAdd').disabled = $('remList').querySelectorAll('.remrow').length >= REM_MAX;
+}
+function renderRem() {
+  const m = REM;
+  if (!m || !m.installed || !m.topic) {
+    $('remNote').textContent = 'Reminders are not set up yet.';
+    $('remList').innerHTML = ''; $('remTopic').textContent = '';
+    ['remSave', 'remAdd', 'remTest'].forEach(id => $(id).disabled = true);
+    return;
+  }
+  const rs = m.reminders || [], on = rs.filter(r => r.on);
+  let note = on.length ? `${on.length} active \u00b7 ` + on.map(r => `${pad(r.h)}:${pad(r.m)}${r.every > 1 ? ` (${r.every}d)` : ''}`).join(', ') : 'No active reminders.';
+  if (m.last) note += ` \u00b7 Last: ${m.last}`;
+  $('remNote').textContent = note;
+  $('remList').innerHTML = rs.length ? rs.map(remRow).join('') : '<div class="uprow"><div class="meta">No reminders yet. Tap \u201c+ Add reminder\u201d.</div><span></span></div>';
+  $('remList').querySelectorAll('.remrow').forEach(remUpdateRow);
+  $('remTopic').innerHTML = `Topic <span class="topic">${esc(m.topic)}</span> <button class="btn ghost" id="remCopy">Copy</button>`;
+  $('remCopy').onclick = () => copy(m.topic, 'Topic copied \u2013 paste it in the ntfy app');
+  $('remTest').disabled = false;
+  remSetDirty(false);
+}
+async function loadRem() {
+  if (remDirty) return;
+  try { const r = await fetch(API + '?section=remind', { cache: 'no-store' }); if (r.ok) { REM = await r.json(); renderRem(); } }
+  catch (e) { $('remNote').textContent = 'Can\u2019t load reminders right now.'; }
+}
+function collectRem() {
+  const out = [];
+  for (const rw of $('remList').querySelectorAll('.remrow')) { const r = remRowData(rw); if (!r) return null; out.push(r); }
+  return out.sort((a, b) => a.h * 60 + a.m - (b.h * 60 + b.m));
+}
+$('remList').addEventListener('input', e => {
+  const rw = e.target.closest('.remrow');
+  if (rw && e.target.classList.contains('mon')) rw.classList.toggle('dis', !e.target.checked);
+  if (rw) remUpdateRow(rw);
+  remSetDirty(true);
+});
+$('remList').addEventListener('change', e => { const rw = e.target.closest('.remrow'); if (rw) { remUpdateRow(rw); remSetDirty(true); } });
+$('remList').addEventListener('click', e => { if (!e.target.classList.contains('xbtn')) return; e.target.closest('.remrow').remove(); remSetDirty(true); });
+$('remAdd').onclick = () => {
+  if ($('remList').querySelectorAll('.remrow').length >= REM_MAX) return;
+  if (!$('remList').querySelector('.remrow')) $('remList').innerHTML = '';
+  $('remList').insertAdjacentHTML('beforeend', remRow({ on: true, h: 12, m: 0, msg: '' }));
+  remUpdateRow($('remList').lastElementChild);
+  $('remList').lastElementChild.querySelector('.mmsg').focus();
+  remSetDirty(true);
+};
+$('remSave').onclick = async () => {
+  const r = collectRem();
+  if (!r) { toast('Set a time for every reminder'); return; }
+  if (INET && INET.has_pw && !await needUnlock()) return;
+  $('remSave').disabled = true;
+  try { REM = await post('remindsave', { pw: PW || '', r }); PW_T = Date.now(); remDirty = false; renderRem(); toast('Reminders saved'); }
+  catch (e) { toast('Could not save (' + e.message + ')'); $('remSave').disabled = false; }
+};
+$('remTest').onclick = async () => {
+  const first = $('remList').querySelector('.mmsg');
+  $('remTest').disabled = true;
+  try { await post('remindtest', { msg: first ? first.value.trim() : '' }); toast('Test sent \u2013 check your phone'); setTimeout(loadRem, 6000); }
+  catch (e) { toast(e.message === 'wait' ? 'Wait a few seconds between tests' : 'Could not send (' + e.message + ')'); }
+  setTimeout(() => { $('remTest').disabled = false; }, 20000);
+};
+window.addEventListener('beforeunload', e => { if (remDirty || schedDirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- internet access ----------
+let INET = null, PW = null, PW_T = 0, schedDirty = false;
+const UNLOCK_MS = 10 * 60 * 1000;
+const unlocked = () => PW !== null && Date.now() - PW_T < UNLOCK_MS;
+const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+function when(ts) {
+  if (!ts) return '';
+  const d = new Date(ts * 1000), t = new Date(), tm = new Date(); tm.setDate(t.getDate() + 1);
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === t.toDateString()) return `today ${hm}`;
+  if (d.toDateString() === tm.toDateString()) return `tomorrow ${hm}`;
+  return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + hm;
+}
+function pwDialog(mode) {   // mode: unlock | set | change
+  return new Promise(resolve => {
+    const m = $('pwModal');
+    $('pwTitle').textContent = mode === 'unlock' ? 'Unlock internet controls' : mode === 'set' ? 'Choose a password' : 'New password';
+    $('pwHint').textContent = mode === 'unlock' ? 'Stays unlocked for 10 minutes in this browser tab.' : '4 to 64 characters. Anyone with it can turn the internet on or off.';
+    $('pw2').hidden = mode === 'unlock';
+    $('pwOk').textContent = mode === 'unlock' ? 'Unlock' : 'Save';
+    $('pw1').value = ''; $('pw2').value = ''; $('pwErr').textContent = '';
+    m.hidden = false; setTimeout(() => $('pw1').focus(), 50);
+    const done = v => { m.hidden = true; $('pwForm').onsubmit = null; $('pwCancel').onclick = null; resolve(v); };
+    $('pwCancel').onclick = () => done(null);
+    $('pwForm').onsubmit = async e => {
+      e.preventDefault();
+      const a = $('pw1').value, b = $('pw2').value;
+      if (mode !== 'unlock') {
+        if (a.length < 4) { $('pwErr').textContent = 'At least 4 characters.'; return; }
+        if (a !== b) { $('pwErr').textContent = 'The two passwords differ.'; return; }
+      }
+      $('pwOk').disabled = true;
+      try {
+        if (mode === 'unlock') INET = await post('inetset', { pw: a, action: 'check' });
+        else INET = await post('inetset', { pw: mode === 'change' ? PW : '', action: 'setpw', newpw: a });
+        PW = mode === 'unlock' ? a : a; PW_T = Date.now();
+        $('pwOk').disabled = false; done(true);
+      } catch (err) {
+        $('pwOk').disabled = false;
+        $('pwErr').textContent = err.message === 'wrong password' ? 'Wrong password.' : err.message === 'locked' ? 'Too many wrong tries. Wait 15 minutes.' : err.message;
+      }
+    };
+  });
+}
+async function needUnlock() {
+  if (unlocked()) return true;
+  if (INET && !INET.has_pw) { const ok = await pwDialog('set'); if (ok) { renderInet(); toast('Password set'); } return !!ok; }
+  const ok = await pwDialog('unlock'); if (ok) renderInet(); return !!ok;
+}
+async function inetDo(action, extra, msg) {
+  if (!await needUnlock()) return false;
+  try { INET = await post('inetset', Object.assign({ pw: PW, action }, extra || {})); PW_T = Date.now(); renderInet(); if (msg) toast(msg); return true; }
+  catch (e) {
+    if (e.message === 'wrong password') { PW = null; renderInet(); }
+    toast(e.message === 'locked' ? 'Locked for 15 minutes after wrong tries' : 'Not changed (' + e.message + ')');
+    return false;
+  }
+}
+function schedRow(r) {
+  const days = r.days || '12345';
+  return `<div class="schedrow ${r.on ? '' : 'dis'}">
+    <label class="sw" title="On / off"><input type="checkbox" class="son" ${r.on ? 'checked' : ''}><span></span></label>
+    <div class="chips">${DAYS.map((d, i) => `<button type="button" class="chip ${days.includes(String(i + 1)) ? 'on' : ''}" data-d="${i + 1}">${d}</button>`).join('')}</div>
+    <input class="field tfrom" type="time" step="60" value="${esc(r.from || '22:00')}" aria-label="Off from">
+    <input class="field tto" type="time" step="60" value="${esc(r.to || '07:00')}" aria-label="On again at">
+    <span class="arrow meta">off &#x2192; on</span>
+    <button class="xbtn" title="Remove">&times;</button>
+  </div>`;
+}
+function renderSched() {
+  if (schedDirty) return;
+  const s = (INET && INET.schedule) || [];
+  $('warnSel').value = String((INET && INET.warn) || 0);
+  $('schedList').innerHTML = s.length ? s.map(schedRow).join('') : '<div class="uprow"><div class="meta">No schedule. Tap \u201c+ Add time\u201d, for example weekdays 22:30 \u2192 07:00.</div><span></span></div>';
+  $('schedSave').disabled = true;
+}
+function collectSched() {
+  return [...$('schedList').querySelectorAll('.schedrow')].map(rw => ({
+    on: rw.querySelector('.son').checked,
+    days: [...rw.querySelectorAll('.chip.on')].map(c => c.dataset.d).join(''),
+    from: rw.querySelector('.tfrom').value, to: rw.querySelector('.tto').value
+  }));
+}
+const markSched = () => { schedDirty = true; $('schedSave').disabled = false; };
+$('schedList').addEventListener('click', e => {
+  const c = e.target.closest('.chip'); if (c) { c.classList.toggle('on'); markSched(); return; }
+  if (e.target.classList.contains('xbtn')) { e.target.closest('.schedrow').remove(); markSched(); }
+});
+$('warnSel').addEventListener('change', markSched);
+$('schedList').addEventListener('input', e => { const rw = e.target.closest('.schedrow'); if (rw && e.target.classList.contains('son')) rw.classList.toggle('dis', !e.target.checked); markSched(); });
+$('schedAdd').onclick = () => {
+  if ($('schedList').querySelectorAll('.schedrow').length >= 8) return;
+  if (!$('schedList').querySelector('.schedrow')) $('schedList').innerHTML = '';
+  $('schedList').insertAdjacentHTML('beforeend', schedRow({ on: true, days: '12345', from: '22:30', to: '07:00' }));
+  markSched();
+};
+$('schedSave').onclick = async () => {
+  const s = collectSched();
+  if (s.some(r => !r.from || !r.to)) { toast('Set both times'); return; }
+  if (s.some(r => !r.days)) { toast('Pick at least one day'); return; }
+  if (s.some(r => r.from === r.to)) { toast('Start and end can\u2019t be the same'); return; }
+  schedDirty = false;
+  if (!await inetDo('schedule', { s, warn: +$('warnSel').value }, 'Schedule saved')) schedDirty = true;
+};
+$('inetBtn').onclick = () => inetDo(INET && INET.paused ? 'on' : 'off', null, INET && INET.paused ? 'Internet on' : 'Internet paused');
+$('lockBtn').onclick = async () => { if (unlocked()) { PW = null; schedDirty = false; renderInet(); } else await needUnlock(); };
+$('pwBtn').onclick = async () => { if (unlocked() && await pwDialog('change')) toast('Password changed'); };
+$('accList').addEventListener('click', e => {
+  const b = e.target.closest('.seg button'); if (!b || b.classList.contains('sel')) return;
+  const mode = b.dataset.m, mac = b.parentNode.dataset.mac;
+  inetDo('mode', { mac, mode }, mode === 'always' ? 'Always online' : mode === 'off' ? 'Internet off for this device' : 'Back to normal');
+});
+function renderAccessDevices() {
+  if (!INET) return;
+  const modes = {}; (INET.modes || []).forEach(m => modes[m.mac] = m);
+  const net = ip => String(ip).split('.')[2];
+  const list = DEVS.filter(d => d.ip && (net(d.ip) === '20' || net(d.ip) === '40') && +d.ip.split('.')[3] >= 10);
+  const seen = new Set(list.map(d => d.mac));
+  (INET.modes || []).forEach(m => { if (!seen.has(m.mac)) list.push({ mac: m.mac, ip: '', name: m.name, offline: true }); });
+  list.sort((a, b) => devName(a).localeCompare(devName(b)));
+  const lock = unlocked() ? '' : 'locked';
+  $('accList').innerHTML = list.length ? list.map(d => {
+    const iot = net(d.ip) === '40', m = (modes[d.mac] || {}).mode || 'normal';
+    const opts = iot ? ['normal', 'off'] : ['always', 'normal', 'off'];
+    return `<div class="row"><div class="who"><div class="icon ${iot ? 'iot' : m === 'off' ? '' : 'on'}">${ICONS[d.band ? 'wifi' : 'wired']}</div>
+      <div style="min-width:0"><div class="name">${esc(devName(d))}</div><div class="meta">${d.offline ? 'Not online now' : esc(d.ip)}${iot ? ' \u00b7 IoT' : ''}<span class="mac"> \u00b7 ${esc(d.mac)}</span></div></div></div>
+      <div class="right"><div class="seg ${lock}" data-mac="${esc(d.mac)}">${opts.map(o => `<button type="button" data-m="${o}" class="${o === m ? 'sel ' + o : ''}">${o[0].toUpperCase() + o.slice(1)}</button>`).join('')}</div></div></div>`;
+  }).join('') : '<div class="row"><div class="meta">No devices found yet.</div></div>';
+  const offN = (INET.modes || []).filter(x => x.mode === 'off').length;
+  $('accBadge').textContent = INET.paused ? '\u23f8' : (offN || '');
+}
+function applyLock() {
+  const u = unlocked() || (INET && !INET.has_pw);
+  $('schedList').classList.toggle('locked', !u);
+  $('schedAdd').disabled = !u;
+  $('warnSel').disabled = !u;
+  if (!u) $('schedSave').disabled = true;
+  $('schedHint').textContent = u ? '' : '\ud83d\udd12 Unlock to change the schedule';
+  if (!unlocked() && PW !== null && Date.now() - PW_T >= UNLOCK_MS) { PW = null; schedDirty = false; renderSched(); }
+}
+setInterval(() => { if (INET) { applyLock(); renderInet(); } }, 15000);
+function renderInet() {
+  const i = INET; if (!i) return;
+  const paused = !!i.paused;
+  $('inetState').textContent = paused ? 'Paused' : 'On';
+  $('inetState').className = 'inetstate ' + (paused ? 'off' : 'on');
+  $('inetWhy').textContent =
+    i.reason === 'manual' ? 'Turned off from this page. Stays off until you turn it on.' :
+    i.reason === 'schedule' ? (i.until ? `Paused by the schedule until ${when(i.until)}.` : 'Paused by the schedule.') :
+    i.reason === 'override' ? `Turned on until ${when(i.until)}, then the schedule continues.` :
+    i.next ? `Next scheduled pause: ${when(i.next)}.` : 'No schedule set.';
+  if (/^\d+ error/.test(i.result || '')) $('inetWhy').textContent += ' \u26a0 Last change failed to reach OPNsense: ' + i.result.replace(/^\d+ error/, '');
+  $('inetBtn').disabled = false;
+  $('inetBtn').textContent = paused ? 'Turn on now' : 'Turn off now';
+  $('inetBtn').className = 'btn big ' + (paused ? 'green' : 'red');
+  const u = unlocked();
+  $('lockIcon').innerHTML = u ? '&#x1f513;' : '&#x1f512;';
+  $('lockText').textContent = !i.has_pw ? 'No password yet \u2013 you\u2019ll choose one on your first change.' :
+    i.locked_for ? `Locked for ${Math.ceil(i.locked_for / 60)} min after wrong passwords.` :
+    u ? `Unlocked \u2013 locks again in ${Math.max(1, Math.ceil((UNLOCK_MS - (Date.now() - PW_T)) / 60000))} min.` : 'Locked. Changes need your password.';
+  $('lockBtn').textContent = u ? 'Lock now' : i.has_pw ? 'Unlock' : 'Set password';
+  $('pwBtn').hidden = !u;
+  renderSched();
+  applyLock();
+  renderAccessDevices();
+  // hero pill
+  if (paused && $('netText').textContent === 'Internet connected') {
+    $('pulse').className = 'pulse'; $('pulse').style.background = css('--orange');
+    $('netText').textContent = 'Home internet paused';
+  } else if (!paused) $('pulse').style.background = '';
+}
+async function loadInet() {
+  try { const r = await fetch(API + '?section=inet', { cache: 'no-store' }); if (r.ok) { INET = await r.json(); renderInet(); } } catch (e) {}
+}
+
+// ---------- security / attack map ----------
+const CC = {"ZW":[583.1,302.5,"Zimbabwe"],"ZM":[573.3,290.7,"Zambia"],"YE":[627.4,207.4,"Yemen"],"VN":[792.7,189.7,"Vietnam"],"VE":[320.6,230.0,"Venezuela"],"VA":[534.6,133.6,"Vatican"],"VU":[963.6,292.7,"Vanuatu"],"UZ":[677.8,134.2,"Uzbekistan"],"UY":[344.5,341.6,"Uruguay"],"FM":[939.5,230.9,"Micronesia"],"MH":[975.5,230.3,"Marshall Is."],"MP":[904.8,207.8,"N. Mariana Is."],"VI":[320.1,200.7,"U.S. Virgin Is."],"GU":[902.0,212.9,"Guam"],"AS":[25.7,289.8,"American Samoa"],"PR":[315.3,199.3,"Puerto Rico"],"US":[229.2,140.2,"United States of America"],"GS":[413.7,404.7,"S. Geo. and the Is."],"IO":[698.2,267.2,"Br. Indian Ocean Ter."],"SH":[484.1,294.3,"Saint Helena"],"PN":[143.6,317.7,"Pitcairn Is."],"AI":[324.9,199.3,"Anguilla"],"FK":[336.8,393.4,"Falkland Is."],"KY":[274.3,196.3,"Cayman Is."],"BM":[320.1,160.3,"Bermuda"],"VG":[320.5,198.8,"British Virgin Is."],"TC":[300.7,189.4,"Turks and Caicos Is."],"MS":[327.3,203.5,"Montserrat"],"JE":[494.2,113.3,"Jersey"],"GG":[492.9,112.6,"Guernsey"],"IM":[487.4,99.4,"Isle of Man"],"GB":[494.1,98.9,"United Kingdom"],"AE":[651.5,184.8,"United Arab Emirates"],"UA":[589.3,111.9,"Ukraine"],"UG":[591.5,244.5,"Uganda"],"TM":[663.0,139.3,"Turkmenistan"],"TR":[595.9,140.7,"Turkey"],"TN":[525.0,156.4,"Tunisia"],"TT":[330.8,219.4,"Trinidad and Tobago"],"TO":[13.4,308.9,"Tonga"],"TG":[502.9,225.5,"Togo"],"TL":[849.6,274.5,"Timor-Leste"],"TH":[780.8,207.1,"Thailand"],"TZ":[597.1,266.8,"Tanzania"],"TJ":[701.6,143.9,"Tajikistan"],"TW":[835.7,184.3,"Taiwan"],"SY":[606.3,152.8,"Syria"],"CH":[520.7,120.2,"Switzerland"],"SE":[552.8,67.1,"Sweden"],"SZ":[587.4,323.7,"eSwatini"],"SR":[344.7,238.5,"Suriname"],"SS":[584.4,229.9,"S. Sudan"],"SD":[581.3,204.6,"Sudan"],"LK":[724.2,228.9,"Sri Lanka"],"ES":[490.4,138.6,"Spain"],"KR":[855.9,148.9,"South Korea"],"ZA":[565.7,332.5,"South Africa"],"SO":[625.5,240.1,"Somalia"],"SB":[942.1,272.3,"Solomon Is."],"SK":[552.9,114.6,"Slovakia"],"SI":[541.4,122.1,"Slovenia"],"SG":[788.4,246.2,"Singapore"],"SL":[467.3,226.1,"Sierra Leone"],"SC":[654.1,263.0,"Seychelles"],"RS":[557.7,127.3,"Serbia"],"SN":[458.9,207.9,"Senegal"],"SA":[624.2,183.9,"Saudi Arabia"],"ST":[519.5,247.3,"S\u00e3o Tom\u00e9 and Principe"],"SM":[534.6,128.0,"San Marino"],"WS":[21.0,287.9,"Samoa"],"VC":[329.6,213.6,"St. Vin. and Gren."],"LC":[330.6,211.4,"Saint Lucia"],"KN":[325.7,201.8,"St. Kitts and Nevis"],"RW":[583.6,255.3,"Rwanda"],"RU":[624.1,88.2,"Russia"],"RO":[569.4,123.0,"Romania"],"QA":[642.1,179.9,"Qatar"],"PT":[477.0,140.0,"Portugal"],"PL":[554.1,105.6,"Poland"],"PH":[840.2,218.9,"Philippines"],"PE":[297.5,286.0,"Peru"],"PY":[332.9,310.2,"Paraguay"],"PG":[899.8,265.8,"Papua New Guinea"],"PA":[276.8,225.8,"Panama"],"PW":[873.8,229.1,"Palau"],"PK":[690.4,168.5,"Pakistan"],"OM":[659.3,188.6,"Oman"],"NO":[526.9,79.6,"Norway"],"KP":[851.2,139.2,"North Korea"],"NG":[520.8,223.8,"Nigeria"],"NE":[526.4,201.5,"Niger"],"NI":[263.7,214.8,"Nicaragua"],"NZ":[980.0,360.4,"New Zealand"],"NU":[28.2,302.9,"Niue"],"CK":[56.2,308.9,"Cook Is."],"NL":[515.6,104.4,"Netherlands"],"AW":[305.6,215.2,"Aruba"],"CW":[308.6,216.3,"Cura\u00e7ao"],"NP":[732.3,171.4,"Nepal"],"NR":[963.7,251.4,"Nauru"],"NA":[547.5,307.2,"Namibia"],"MZ":[605.1,288.7,"Mozambique"],"MA":[480.0,162.1,"Morocco"],"EH":[464.9,183.4,"W. Sahara"],"ME":[553.2,131.1,"Montenegro"],"MN":[789.3,122.2,"Mongolia"],"MD":[579.1,118.2,"Moldova"],"MC":[520.6,128.5,"Monaco"],"MX":[215.9,183.6,"Mexico"],"MU":[659.9,306.4,"Mauritius"],"MR":[472.9,195.6,"Mauritania"],"MT":[540.1,150.3,"Malta"],"ML":[494.3,198.1,"Mali"],"MV":[704.2,238.4,"Maldives"],"MY":[816.2,243.0,"Malaysia"],"MW":[593.4,287.2,"Malawi"],"MG":[629.7,301.7,"Madagascar"],"MK":[559.9,134.6,"North Macedonia"],"LU":[516.9,111.9,"Luxembourg"],"LT":[566.9,96.9,"Lithuania"],"LI":[526.6,119.1,"Liechtenstein"],"LY":[550.0,176.0,"Libya"],"LR":[473.7,232.1,"Liberia"],"LS":[578.5,331.9,"Lesotho"],"LB":[600.0,155.2,"Lebanon"],"LV":[570.7,91.5,"Latvia"],"LA":[784.8,196.0,"Laos"],"KG":[707.0,134.3,"Kyrgyzstan"],"KW":[631.4,168.3,"Kuwait"],"XK":[557.9,131.7,"Kosovo"],"KI":[62.8,244.9,"Kiribati"],"KE":[605.3,248.5,"Kenya"],"KZ":[690.8,113.7,"Kazakhstan"],"JO":[601.0,164.4,"Jordan"],"JP":[884.6,149.6,"Japan"],"JM":[285.2,199.6,"Jamaica"],"IT":[530.8,125.7,"Italy"],"IL":[596.8,164.1,"Israel"],"PS":[598.0,161.0,"Palestine"],"IE":[478.3,102.6,"Ireland"],"IQ":[620.2,158.1,"Iraq"],"IR":[652.6,160.6,"Iran"],"ID":[783.0,252.7,"Indonesia"],"IN":[720.4,187.0,"India"],"IS":[448.1,70.1,"Iceland"],"HU":[554.0,119.2,"Hungary"],"HN":[258.6,208.9,"Honduras"],"HT":[299.4,196.5,"Haiti"],"GY":[336.3,235.8,"Guyana"],"GW":[459.7,216.2,"Guinea-Bissau"],"GN":[472.2,220.5,"Guinea"],"GT":[248.6,208.4,"Guatemala"],"GD":[328.7,216.4,"Grenada"],"GR":[560.3,140.3,"Greece"],"GH":[497.1,228.6,"Ghana"],"DE":[526.9,108.4,"Germany"],"GE":[621.5,133.7,"Georgia"],"GM":[458.3,212.1,"Gambia"],"GA":[532.9,251.2,"Gabon"],"FR":[507.1,120.3,"France"],"PM":[343.5,119.3,"St. Pierre and Miquelon"],"WF":[5.2,289.7,"Wallis and Futuna Is."],"MF":[324.9,199.8,"St-Martin"],"BL":[325.5,200.3,"St-Barth\u00e9lemy"],"PF":[84.8,299.0,"Fr. Polynesia"],"NC":[958.6,308.5,"New Caledonia"],"TF":[692.0,387.0,"Fr. S. Antarctic Lands"],"AX":[555.2,82.9,"\u00c5land"],"FI":[575.8,74.3,"Finland"],"FJ":[994.4,299.5,"Fiji"],"ET":[608.6,227.7,"Ethiopia"],"EE":[571.9,86.9,"Estonia"],"ER":[606.3,206.1,"Eritrea"],"GQ":[525.0,243.5,"Eq. Guinea"],"SV":[253.1,212.0,"El Salvador"],"EG":[581.8,177.3,"Egypt"],"EC":[282.8,253.5,"Ecuador"],"DO":[303.7,196.9,"Dominican Rep."],"DM":[329.6,207.1,"Dominica"],"DJ":[618.1,216.7,"Djibouti"],"GL":[390.7,43.6,"Greenland"],"FO":[480.4,77.3,"Faeroe Is."],"DK":[525.1,94.5,"Denmark"],"CZ":[542.7,111.4,"Czechia"],"CY":[591.9,153.0,"Cyprus"],"CU":[283.4,190.7,"Cuba"],"HR":[545.5,122.8,"Croatia"],"CI":[484.5,229.2,"C\u00f4te d'Ivoire"],"CR":[266.5,222.0,"Costa Rica"],"CD":[565.2,255.2,"Dem. Rep. Congo"],"CG":[544.2,249.6,"Congo"],"KM":[620.3,282.6,"Comoros"],"CO":[296.7,240.6,"Colombia"],"CN":[795.4,159.7,"China"],"MO":[815.4,188.5,"Macao"],"HK":[816.9,187.6,"Hong Kong"],"CL":[299.1,356.0,"Chile"],"TD":[551.8,207.9,"Chad"],"CF":[558.1,230.6,"Central African Rep."],"CV":[434.3,208.1,"Cabo Verde"],"CA":[216.9,82.4,"Canada"],"CM":[534.6,237.3,"Cameroon"],"KH":[790.3,214.9,"Cambodia"],"MM":[766.1,190.1,"Myanmar"],"BI":[583.1,259.3,"Burundi"],"BF":[496.2,214.8,"Burkina Faso"],"BG":[569.9,131.9,"Bulgaria"],"BN":[818.2,237.6,"Brunei"],"BR":[362.3,283.6,"Brazil"],"BW":[567.2,311.4,"Botswana"],"BA":[550.2,127.5,"Bosnia and Herz."],"BO":[320.6,296.3,"Bolivia"],"BT":[750.1,173.5,"Bhutan"],"BJ":[506.5,221.3,"Benin"],"BZ":[253.6,202.2,"Belize"],"BE":[513.3,108.9,"Belgium"],"BY":[578.9,100.5,"Belarus"],"BB":[334.5,213.4,"Barbados"],"BD":[749.1,182.7,"Bangladesh"],"BH":[640.4,177.6,"Bahrain"],"BS":[285.7,176.7,"Bahamas"],"AZ":[631.1,137.8,"Azerbaijan"],"AT":[539.3,118.0,"Austria"],"AU":[872.4,317.0,"Australia"],"HM":[704.2,397.5,"Heard I. and McDonald Is."],"NF":[966.5,330.6,"Norfolk Island"],"AM":[624.4,137.6,"Armenia"],"AR":[321.7,343.1,"Argentina"],"AG":[328.4,201.8,"Antigua and Barb."],"AO":[550.0,283.8,"Angola"],"AD":[504.3,131.8,"Andorra"],"DZ":[507.8,173.9,"Algeria"],"AL":[555.9,137.1,"Albania"],"AF":[684.7,155.1,"Afghanistan"],"AQ":[599.7,471.8,"Antarctica"],"SX":[324.8,199.9,"Sint Maarten"],"TV":[997.8,273.6,"Tuvalu"]};
+// Your location on the attack map, as [latitude, longitude], e.g. [51.5, -0.1].
+// Leave null to hide the home marker and the attack lines.
+const HOME_LATLON = null;
+const HOME_XY = HOME_LATLON ? [(HOME_LATLON[1] + 180) / 360 * 1000, (90 - HOME_LATLON[0]) / 180 * 500] : null;
+const PORTS = { 21: 'FTP', 22: 'SSH (remote login)', 23: 'Telnet', 25: 'Mail (SMTP)', 53: 'DNS', 80: 'Web (HTTP)', 81: 'Web (alt)', 123: 'Time (NTP)',
+  135: 'Windows RPC', 139: 'Windows shares', 161: 'SNMP', 443: 'Web (HTTPS)', 445: 'Windows shares (SMB)', 1433: 'MS SQL', 1723: 'VPN (PPTP)',
+  1900: 'UPnP', 2222: 'SSH (alt)', 2375: 'Docker', 3306: 'MySQL', 3389: 'Remote Desktop', 5060: 'Phone (SIP)', 5432: 'PostgreSQL', 5555: 'Android debug',
+  5900: 'VNC remote screen', 6379: 'Redis', 7547: 'Router admin (TR-069)', 8000: 'Web (alt)', 8080: 'Web proxy', 8081: 'Web (alt)', 8443: 'Web (alt HTTPS)',
+  8728: 'MikroTik admin', 8888: 'Web (alt)', 9000: 'Web (alt)', 9200: 'Elasticsearch', 27017: 'MongoDB', 37215: 'Huawei router bug', 52869: 'UPnP router bug' };
+const flag = cc => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1f1e6 + c.charCodeAt(0) - 65)) : '\ud83c\udf10';
+const ccName = cc => (CC[cc] && CC[cc][2]) || (cc === '--' ? 'Unknown' : cc);
+const fmtN = n => Number(n || 0).toLocaleString();
+let ATK = null;
+function renderAttack() {
+  const a = ATK; if (!a) return;
+  $('atkTotal').textContent = fmtN(a.total);
+  const nC = (a.countries || []).filter(c => c.cc !== '--').length;
+  $('atkSub').textContent = !a.ok && !a.total ? 'Waiting for the firewall log\u2026' :
+    `attempts from ${fmtN(a.ips)} address${a.ips === 1 ? '' : 'es'} in ${nC} countr${nC === 1 ? 'y' : 'ies'}` + (a.db ? '' : ' \u00b7 loading country data\u2026');
+  const days = a.days || [], mx = Math.max(1, ...days.map(d => d.n));
+  $('atkDays').innerHTML = days.map(d => `<i class="${d.d === a.date ? 'today' : ''}" style="height:${Math.max(3, d.n / mx * 44)}px" title="${esc(d.d)}: ${fmtN(d.n)}"></i>`).join('');
+  // map
+  const cs = (a.countries || []).filter(c => CC[c.cc]), top = cs[0] ? cs[0].n : 1;
+  let svg = '';
+  if (HOME_XY) cs.slice(0, 8).forEach(c => { const [x, y] = CC[c.cc];
+    const mx2 = (x + HOME_XY[0]) / 2, my2 = Math.min(y, HOME_XY[1]) - Math.abs(x - HOME_XY[0]) * 0.18 - 10;
+    svg += `<path class="arc" d="M${x},${y} Q${mx2},${my2} ${HOME_XY[0]},${HOME_XY[1]}"/>`; });
+  cs.forEach((c, i) => { const [x, y] = CC[c.cc], r = 2.5 + 11 * Math.sqrt(c.n / top);
+    if (i < 10) svg += `<circle class="halo" cx="${x}" cy="${y}" r="${r}" style="animation-delay:${(i * 0.23).toFixed(2)}s"/>`;
+    svg += `<circle class="dot" cx="${x}" cy="${y}" r="${r}"><title>${esc(ccName(c.cc))}: ${fmtN(c.n)}</title></circle>`; });
+  if (HOME_XY) svg += `<circle class="home" cx="${HOME_XY[0]}" cy="${HOME_XY[1]}" r="4.5"><title>Home</title></circle>`;
+  $('atkDots').innerHTML = svg;
+  // hours
+  const hs = a.hours || [], hm = Math.max(1, ...hs), now = new Date().getHours();
+  $('atkHours').innerHTML = hs.map((n, h) => `<i class="${h === now ? 'now' : ''}" style="height:${Math.max(2, n / hm * 60)}px" title="${pad(h)}:00 \u2013 ${fmtN(n)}"></i>`).join('');
+  // lists
+  const ctop = a.countries || [], cmax = ctop[0] ? ctop[0].n : 1;
+  $('atkCountries').innerHTML = ctop.slice(0, 8).map(c => `<div class="row"><div class="who"><div class="icon" style="background:transparent;font-size:22px">${flag(c.cc)}</div>
+    <div style="min-width:0;flex:1"><div class="name">${esc(ccName(c.cc))}</div><div class="cbar" style="width:${Math.max(4, c.n / cmax * 100)}%"></div></div></div>
+    <div class="right conn">${fmtN(c.n)}</div></div>`).join('') || '<div class="row"><div class="meta">Nothing yet today</div></div>';
+  $('atkPorts').innerHTML = (a.ports || []).slice(0, 8).map(p => `<div class="row"><div class="who"><div style="min-width:0">
+    <div class="name">${p.port === '-' ? (p.proto === 'icmp' ? 'Ping' : p.proto.toUpperCase()) : esc(PORTS[p.port] || 'Port ' + p.port)}</div>
+    <div class="meta">${p.port === '-' ? esc(p.proto) : esc(p.proto) + ' port ' + esc(p.port)}</div></div></div><div class="right conn">${fmtN(p.n)}</div></div>`).join('') || '<div class="row"><div class="meta">Nothing yet today</div></div>';
+  $('atkRecent').innerHTML = (a.recent || []).slice().reverse().map(r => `<div class="row"><div class="who"><div class="icon" style="background:transparent;font-size:20px">${flag(r.cc)}</div>
+    <div style="min-width:0"><div class="name">${esc(r.ip)}</div><div class="meta">${esc(ccName(r.cc))}</div></div></div>
+    <div class="right"><span class="conn">${r.port === '-' ? esc(r.proto) : esc(PORTS[r.port] || 'port ' + r.port)}</span><span class="tag">${esc(r.t)}</span></div></div>`).join('') || '<div class="row"><div class="meta">Nothing yet today</div></div>';
+}
+async function loadAttack() {
+  try { const r = await fetch(API + '?section=attack', { cache: 'no-store' }); if (r.ok) { ATK = await r.json(); renderAttack(); } } catch (e) {}
+}
+let TRIPS = [];
+
+// ---------- Wi-Fi heatmap ----------
+let HMD = null, HMBAND = 'all', hmBusy = false;
+function sigColor(s, a) {
+  // -50 or better = green ... -82 or worse = red
+  const stops = [[-82, [255, 69, 58]], [-75, [255, 159, 10]], [-68, [255, 214, 10]], [-60, [155, 225, 93]], [-50, [48, 209, 88]]];
+  if (s <= stops[0][0]) return `rgba(${stops[0][1]},${a})`;
+  for (let i = 1; i < stops.length; i++) if (s <= stops[i][0]) {
+    const [s0, c0] = stops[i - 1], [s1, c1] = stops[i], t = (s - s0) / (s1 - s0);
+    return `rgba(${c0.map((v, k) => Math.round(v + (c1[k] - v) * t))},${a})`;
+  }
+  return `rgba(${stops[stops.length - 1][1]},${a})`;
+}
+const sigWord = s => s >= -55 ? 'Excellent' : s >= -65 ? 'Good' : s >= -72 ? 'OK' : s >= -80 ? 'Weak' : 'Poor';
+function drawHeat() {
+  const img = $('planImg'), cv = $('heat');
+  if (!HMD || img.hidden || !img.naturalWidth) return;
+  const W = img.clientWidth, H = img.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const pts = (HMD.points || []).filter(p => HMBAND === 'all' || p.b === HMBAND).map(p => ({ x: +p.x * W, y: +p.y * H, s: +p.s }));
+  $('hmCount').textContent = `${pts.length} measurement${pts.length === 1 ? '' : 's'}`;
+  if (!pts.length) return;
+  const R = Math.max(W, H) * 0.22, cell = Math.max(6, Math.round(Math.max(W, H) / 90));
+  for (let y = 0; y < H; y += cell) for (let x = 0; x < W; x += cell) {
+    let sw = 0, sv = 0, near = Infinity;
+    for (const p of pts) {
+      const d2 = (p.x - x) ** 2 + (p.y - y) ** 2 + 1;
+      near = Math.min(near, d2);
+      const w = 1 / (d2 * d2);
+      sw += w; sv += w * p.s;
+    }
+    const nd = Math.sqrt(near);
+    if (nd > R) continue;
+    const a = 0.55 * (1 - nd / R) + 0.05;
+    g.fillStyle = sigColor(sv / sw, a.toFixed(2));
+    g.fillRect(x, y, cell, cell);
+  }
+  g.font = '600 12px -apple-system, system-ui, sans-serif'; g.textAlign = 'center';
+  for (const p of pts) {
+    g.beginPath(); g.arc(p.x, p.y, 6, 0, 2 * Math.PI); g.fillStyle = sigColor(p.s, 1); g.fill();
+    g.lineWidth = 2; g.strokeStyle = '#000'; g.stroke();
+    g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 3;
+    g.strokeText(p.s, p.x, p.y - 11); g.fillText(p.s, p.x, p.y - 11);
+  }
+}
+async function loadHeat() {
+  try {
+    const r = await fetch(API + '?section=hmdata', { cache: 'no-store' }); if (!r.ok) return;
+    HMD = await r.json();
+    const img = $('planImg');
+    $('planEmpty').hidden = HMD.has_plan; img.hidden = !HMD.has_plan;
+    $('planEmpty').textContent = 'No floor plan yet. Tap \u201cUpload floor plan\u201d below.';
+    const src = HMD.has_plan ? `${API}?section=hmplan&v=${HMD.plan_v}` : '';
+    if (HMD.has_plan && img.dataset.src !== src) { img.dataset.src = src; img.onload = drawHeat; img.src = src; } else drawHeat();
+  } catch (e) {}
+}
+async function hmLive() {
+  if (location.hash !== '#wifi' || hmBusy) return;
+  try {
+    const r = await fetch(API + '?section=hmlive', { cache: 'no-store' }); const j = await r.json();
+    $('hmLive').innerHTML = j.ok ? `This device: <b style="color:${sigColor(j.signal, 1)}">${j.signal} dBm</b> \u00b7 ${sigWord(j.signal)} \u00b7 ${esc(j.band)} GHz \u00b7 ${esc(j.ssid)}`
+      : 'This device is not on the home Wi-Fi \u2013 open the page on your phone, connected to Wi-Fi.';
+  } catch (e) {}
+}
+$('plan').addEventListener('click', async e => {
+  const img = $('planImg'); if (img.hidden || hmBusy) return;
+  const r = img.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  hmBusy = true;
+  const dot = document.createElement('div'); dot.className = 'ping'; dot.style.left = (x * 100) + '%'; dot.style.top = (y * 100) + '%';
+  $('plan').appendChild(dot);
+  $('hmLive').textContent = 'Measuring\u2026 hold still';
+  try {
+    const j = await post('hmpoint', { x: x.toFixed(4), y: y.toFixed(4) });
+    toast(`${j.signal} dBm \u00b7 ${sigWord(j.signal)} \u00b7 ${j.band} GHz`);
+    await loadHeat();
+  } catch (err) { toast(err.message === 'not on wifi' ? 'Connect this phone to the home Wi-Fi first' : 'Not saved (' + err.message + ')'); }
+  dot.remove(); hmBusy = false; hmLive();
+});
+$('hmBand').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  HMBAND = b.dataset.b; [...$('hmBand').children].forEach(x => x.classList.toggle('sel', x === b)); drawHeat();
+});
+$('hmUndo').onclick = async () => { try { await post('hmundo', {}); await loadHeat(); toast('Last point removed'); } catch (e) {} };
+$('hmClear').onclick = async () => {
+  if (!confirm('Remove all measurements? The floor plan stays.')) return;
+  if (INET && INET.has_pw && !await needUnlock()) return;
+  try { await post('hmclear', { pw: PW || '' }); PW_T = Date.now(); await loadHeat(); toast('Measurements cleared'); }
+  catch (e) { toast('Not cleared (' + e.message + ')'); }
+};
+$('hmUpload').onclick = () => $('hmFile').click();
+$('hmFile').onchange = async () => {
+  const f = $('hmFile').files[0]; $('hmFile').value = ''; if (!f) return;
+  if (INET && INET.has_pw && !await needUnlock()) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+    const t = await post('hmticket', { pw: PW || '' }); PW_T = Date.now();
+    if (!blob || !blob.size) throw new Error('could not read the image');
+    const buf = await blob.arrayBuffer();
+    const r = await fetch(`${API}?section=hmplanset&ticket=${t.ticket}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: buf });
+    const j = await r.json(); if (j.ok === false) throw new Error(j.error);
+    toast('Floor plan saved'); await loadHeat();
+  } catch (e) { toast('Upload failed (' + e.message + ')'); }
+};
+window.addEventListener('resize', () => { clearTimeout(window._hmr); window._hmr = setTimeout(drawHeat, 150); });
+
+// ---------- pages ----------
+const TABS = ['overview', 'devices', 'access', 'security', 'wifi', 'reminders', 'updates'];
+function showPage() {
+  const t = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  document.querySelectorAll('.page').forEach(p => p.hidden = p.dataset.page !== t);
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === t));
+}
+window.addEventListener('hashchange', () => { showPage(); window.scrollTo({ top: 0 }); if (location.hash === '#wifi') { loadHeat(); hmLive(); } });
+showPage();
+
+// ---------- start ----------
+renderApps();
+refresh(); setInterval(refresh, 5000);
+refreshDevices(); setInterval(refreshDevices, 20000);
+refreshApps(); setInterval(refreshApps, 60000);
+loadRem(); setInterval(loadRem, 60000);
+loadInet(); setInterval(loadInet, 15000);
+loadHeat(); setInterval(hmLive, 3000); hmLive();
+loadAttack(); setInterval(loadAttack, 60000);
+refreshUpdates(false);
+</script>
+</body>
+</html>

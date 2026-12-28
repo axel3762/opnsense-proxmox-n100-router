@@ -1,0 +1,7 @@
+# Tripwire: log and drop anything sent to the decoy address 10.0.40.9 on the IoT network.
+# Included by fw4 inside "table inet fw4". Read by /root/tripwire.sh.
+chain tripwire_input {
+	type filter hook input priority filter - 5; policy accept;
+	iifname "br-lan.40" ip daddr 10.0.40.9 limit rate 30/minute log prefix "TRIPWIRE: " level warn
+	iifname "br-lan.40" ip daddr 10.0.40.9 drop
+}
